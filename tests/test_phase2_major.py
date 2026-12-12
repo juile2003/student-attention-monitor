@@ -246,6 +246,12 @@ def test_classroom_db_summary_and_batch_reports(tmp_path: Path):
 def test_app_rbac_classroom_and_model_pages(tmp_path: Path):
     st.cache_resource.clear()
     test_db = DatabaseManager(db_path=tmp_path / "ui_phase2.db")
+    uid = test_db.get_or_create_user("Alice", "alice@univ.edu")
+    sid = test_db.create_session(uid, classroom_code="MCA-2026", source_mode="Simulated Demo Feed")
+    test_db.log_attention_record(
+        sid, True, "Looking Center", "Open", 1.0, 0.0, 0.0, STATE_SCREEN_ORIENTED, "2026-12-12T10:00:00+00:00"
+    )
+    test_db.log_session_alert(sid, "prolonged_looking_away", "warning", "Sample alert")
     app_path = Path(__file__).resolve().parent.parent / "app.py"
 
     with patch("database.db.DatabaseManager", return_value=test_db):
@@ -258,13 +264,19 @@ def test_app_rbac_classroom_and_model_pages(tmp_path: Path):
         assert not at.exception
         assert len(at.warning) >= 1
 
-        # Unlock Instructor RBAC
+        # Unlock Instructor RBAC -> renders charts AND Per-Student Aggregated Metrics dataframe
         at.segmented_control(key="access_role_control").set_value("Instructor").run()
         at.text_input(key="instructor_pin_input").set_value("2026")
         at.button(key="unlock_instructor_btn").click().run()
         assert not at.exception
         assert at.session_state["instructor_unlocked"] is True
         assert len(at.get("plotly_chart")) == 2
+        assert len(at.dataframe) >= 1
+
+        # Navigate to Session History -> renders sessions dataframe cleanly
+        at.radio(key="nav_page").set_value("Session History").run()
+        assert not at.exception
+        assert len(at.dataframe) >= 1
 
         # Navigate to Model Information
         at.radio(key="nav_page").set_value("Model Information").run()
