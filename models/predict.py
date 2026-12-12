@@ -1,23 +1,48 @@
-"""Inference helper for trained ML model with rule-based prototype fallback."""
+"""Inference helper for trained RF / Neural Network (MLP) models with rule-based fallback."""
 
 from __future__ import annotations
 
 from typing import Optional
 
 from analytics.attention import AttentionClassifier
-from models.model import extract_feature_vector, load_trained_pipeline
+from models.model import (
+    MLP_MODEL_PATH,
+    RF_MODEL_PATH,
+    extract_feature_vector,
+    load_model_status,
+    load_trained_pipeline,
+)
 
 
 class AttentionPredictor:
-    """Predicts visual attention state using trained RF if present, else rule-based baseline."""
+    """Predicts visual attention state using RF, Neural Network (MLP), or rule-based baseline."""
 
-    def __init__(self) -> None:
-        self.pipeline = load_trained_pipeline()
-        self.rule_classifier = AttentionClassifier()
+    def __init__(
+        self,
+        model_choice: str = "Auto (Best Trained)",
+        note_taking_grace_sec: float = 0.0,
+    ) -> None:
+        self.model_choice = model_choice
+        self.rf_pipeline = load_trained_pipeline(RF_MODEL_PATH)
+        self.mlp_pipeline = load_trained_pipeline(MLP_MODEL_PATH)
+        self.status = load_model_status()
+        self.rule_classifier = AttentionClassifier(note_taking_grace_sec=note_taking_grace_sec)
 
     @property
     def is_ml_active(self) -> bool:
-        return self.pipeline is not None
+        return self._resolve_pipeline() is not None
+
+    def _resolve_pipeline(self):
+        if self.model_choice == "Rule-Based Prototype":
+            return None
+        if self.model_choice == "Random Forest":
+            return self.rf_pipeline
+        if self.model_choice == "Neural Network (MLP)":
+            return self.mlp_pipeline
+        # Auto (Best Trained)
+        if self.status.best_model == "Neural Network (MLP)" and self.mlp_pipeline is not None:
+            return self.mlp_pipeline
+        return self.rf_pipeline or self.mlp_pipeline
 
     def predict(
         self,
@@ -36,13 +61,15 @@ class AttentionPredictor:
         head_yaw: float = 0.0,
         head_pitch: float = 0.0,
         head_roll: float = 0.0,
+        timestamp: Optional[float] = None,
     ) -> Optional[str]:
-        """Return ML prediction when available and face is detected; otherwise rule-based."""
-        if self.pipeline is not None and camera_available and face_detected and not multiple_faces:
+        """Return ML prediction when selected/available and face is detected; otherwise rule-based."""
+        pipeline = self._resolve_pipeline()
+        if pipeline is not None and camera_available and face_detected and not multiple_faces:
             features = extract_feature_vector(
                 ear_avg, ear_left, ear_right, gaze_h_ratio, gaze_v_ratio, head_yaw, head_pitch, head_roll
             )
-            return str(self.pipeline.predict(features)[0])
+            return str(pipeline.predict(features)[0])
 
         res = self.rule_classifier.update(
             camera_available=camera_available,
@@ -52,5 +79,7 @@ class AttentionPredictor:
             gaze_direction=gaze_direction,
             head_direction=head_direction,
             head_pose_valid=head_pose_valid,
+            head_pitch=head_pitch,
+            timestamp=timestamp,
         )
         return res.smoothed_state

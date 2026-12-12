@@ -17,6 +17,7 @@ from config.settings import (
     DEFAULT_EAR_THRESHOLD,
     EYE_CLOSURE_MIN_DURATION_SEC,
     LEFT_EYE_EAR_INDICES,
+    PERCLOS_WINDOW_SEC,
     RIGHT_EYE_EAR_INDICES,
 )
 
@@ -36,6 +37,7 @@ class EyeDetectionResult:
     closed_duration_sec: float
     calibrated: bool
     calibration_progress: float  # 0.0 to 1.0
+    perclos_pct: float = 0.0
 
 
 def compute_ear(eye_points: np.ndarray) -> float:
@@ -75,6 +77,7 @@ class EyeDetector:
 
         self.blink_count: int = 0
         self._blink_timestamps: Deque[float] = deque()
+        self._perclos_samples: Deque[tuple[float, bool]] = deque()
         self._closed_since: Optional[float] = None
         self._calibrating: bool = False
         self._calibrated: bool = False
@@ -84,6 +87,7 @@ class EyeDetector:
         """Reset blink counters and closure timers for a new session."""
         self.blink_count = 0
         self._blink_timestamps.clear()
+        self._perclos_samples.clear()
         self._closed_since = None
 
     def start_calibration(self) -> None:
@@ -95,6 +99,15 @@ class EyeDetector:
     def _prune_old_blinks(self, now: float, window_sec: float = 60.0) -> None:
         while self._blink_timestamps and (now - self._blink_timestamps[0]) > window_sec:
             self._blink_timestamps.popleft()
+
+    def _update_perclos(self, now: float, below_threshold: bool, window_sec: float = PERCLOS_WINDOW_SEC) -> float:
+        self._perclos_samples.append((now, below_threshold))
+        while self._perclos_samples and (now - self._perclos_samples[0][0]) > window_sec:
+            self._perclos_samples.popleft()
+        if not self._perclos_samples:
+            return 0.0
+        closed_cnt = sum(1 for _, closed in self._perclos_samples if closed)
+        return round((closed_cnt / len(self._perclos_samples)) * 100.0, 1)
 
     def update(
         self,
@@ -164,6 +177,7 @@ class EyeDetector:
             eye_state = "Open"
 
         self._prune_old_blinks(now)
+        perclos_pct = self._update_perclos(now, is_below_threshold)
         progress = (
             min(1.0, len(self._calibration_samples) / max(1, self.calibration_frames))
             if self._calibrating
@@ -182,4 +196,5 @@ class EyeDetector:
             closed_duration_sec=round(closed_duration, 2),
             calibrated=self._calibrated,
             calibration_progress=round(progress, 2),
+            perclos_pct=perclos_pct,
         )

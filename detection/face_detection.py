@@ -17,11 +17,14 @@ from mediapipe.tasks.python import vision
 from config.settings import (
     CAMERA_DISCONNECT_GRACE_SEC,
     CAMERA_INDEX,
+    CLAHE_CLIP_LIMIT,
+    CLAHE_TILE_GRID_SIZE,
     FACE_LANDMARKER_TASK_PATH,
     FRAME_HEIGHT,
     FRAME_WIDTH,
     LEFT_EYE_CONTOUR_INDICES,
     LEFT_IRIS_INDICES,
+    LOW_LIGHT_LUMA_THRESHOLD,
     MAX_NUM_FACES,
     MIN_FACE_DETECTION_CONFIDENCE,
     MIN_FACE_PRESENCE_CONFIDENCE,
@@ -47,6 +50,26 @@ class FaceDetectionResult:
     landmarks_norm: Optional[np.ndarray] = None  # shape (N, 3) normalized [0..1]
     bbox: Optional[Tuple[int, int, int, int]] = None  # (x1, y1, x2, y2)
     status_text: str = "Face Not Detected"
+    low_light_enhanced: bool = False
+
+
+def apply_low_light_enhancement(
+    frame_bgr: np.ndarray,
+    clip_limit: float = CLAHE_CLIP_LIMIT,
+    luma_threshold: float = LOW_LIGHT_LUMA_THRESHOLD,
+) -> Tuple[np.ndarray, bool]:
+    """Apply adaptive LAB-space CLAHE luminance enhancement when frame brightness is low."""
+    if frame_bgr is None or frame_bgr.size == 0:
+        return frame_bgr, False
+    lab = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2LAB)
+    l_channel, a_channel, b_channel = cv2.split(lab)
+    mean_luma = float(np.mean(l_channel))
+    if mean_luma >= luma_threshold:
+        return frame_bgr, False
+    clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=CLAHE_TILE_GRID_SIZE)
+    l_eq = clahe.apply(l_channel)
+    merged = cv2.merge((l_eq, a_channel, b_channel))
+    return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR), True
 
 
 def ensure_face_landmarker_model(model_path: Path = FACE_LANDMARKER_TASK_PATH) -> Path:
@@ -177,8 +200,8 @@ class FaceDetector:
         )
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
 
-    def detect(self, frame_bgr: np.ndarray) -> FaceDetectionResult:
-        """Detect face landmarks on a BGR image frame."""
+    def detect(self, frame_bgr: np.ndarray, enhance_low_light: bool = False) -> FaceDetectionResult:
+        """Detect face landmarks on a BGR image frame with optional low-light CLAHE."""
         if frame_bgr is None or frame_bgr.size == 0:
             return FaceDetectionResult(
                 face_detected=False,
@@ -187,8 +210,13 @@ class FaceDetector:
                 status_text="Invalid Frame",
             )
 
-        height, width = frame_bgr.shape[:2]
-        frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+        low_light_applied = False
+        work_bgr = frame_bgr
+        if enhance_low_light:
+            work_bgr, low_light_applied = apply_low_light_enhancement(frame_bgr)
+
+        height, width = work_bgr.shape[:2]
+        frame_rgb = cv2.cvtColor(work_bgr, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
         detection_result = self._landmarker.detect(mp_image)
 
@@ -200,6 +228,7 @@ class FaceDetector:
                 face_count=0,
                 multiple_faces=False,
                 status_text="Face Not Detected",
+                low_light_enhanced=low_light_applied,
             )
 
         # Conservative handling: select the largest face by bounding box area
@@ -238,6 +267,7 @@ class FaceDetector:
             landmarks_norm=best_landmarks_norm,
             bbox=best_bbox,
             status_text=status_text,
+            low_light_enhanced=low_light_applied,
         )
 
     @staticmethod

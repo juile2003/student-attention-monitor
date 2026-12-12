@@ -124,6 +124,7 @@ def render_top_metric_cards(
     visual_attention_pct: float,
     blink_count: int,
     blink_rate_per_min: float,
+    perclos_pct: Optional[float] = None,
 ) -> None:
     """Render the 4 primary dashboard metric cards."""
     c1, c2, c3, c4 = st.columns(4)
@@ -147,10 +148,13 @@ def render_top_metric_cards(
             "Excludes camera-unavailable intervals",
         )
     with c4:
+        blink_sub = f"{blink_rate_per_min:.1f} blinks / min"
+        if perclos_pct is not None:
+            blink_sub += f" | PERCLOS: {perclos_pct:.1f}%"
         render_metric_card(
             "Blink Count",
             str(blink_count),
-            f"{blink_rate_per_min:.1f} blinks / min",
+            blink_sub,
         )
 
 
@@ -182,6 +186,8 @@ def generate_demo_telemetry(step: int, scenario: str = "Auto Cycle") -> dict:
             "avg_ear": 0.0,
             "eye_state": "Unknown",
             "gaze_direction": "Unknown",
+            "gaze_h_ratio": 0.5,
+            "gaze_v_ratio": 0.5,
             "head_yaw": 0.0,
             "head_pitch": 0.0,
             "head_roll": 0.0,
@@ -199,6 +205,8 @@ def generate_demo_telemetry(step: int, scenario: str = "Auto Cycle") -> dict:
             "avg_ear": 0.135,
             "eye_state": "Closed",
             "gaze_direction": "Unknown",
+            "gaze_h_ratio": 0.5,
+            "gaze_v_ratio": 0.5,
             "head_yaw": 2.0,
             "head_pitch": -6.0,
             "head_roll": 1.0,
@@ -219,6 +227,8 @@ def generate_demo_telemetry(step: int, scenario: str = "Auto Cycle") -> dict:
             "avg_ear": 0.265,
             "eye_state": "Open",
             "gaze_direction": gaze,
+            "gaze_h_ratio": 0.72 if yaw > 0 else 0.28,
+            "gaze_v_ratio": 0.5,
             "head_yaw": round(yaw, 1),
             "head_pitch": -4.0,
             "head_roll": 2.0,
@@ -238,6 +248,8 @@ def generate_demo_telemetry(step: int, scenario: str = "Auto Cycle") -> dict:
         "avg_ear": ear,
         "eye_state": "Blinking" if is_blink else "Open",
         "gaze_direction": "Looking Center",
+        "gaze_h_ratio": 0.5,
+        "gaze_v_ratio": 0.5,
         "head_yaw": round(3.0 * math.sin(step * 0.2), 1),
         "head_pitch": round(2.0 * math.cos(step * 0.2), 1),
         "head_roll": 0.5,

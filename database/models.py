@@ -84,6 +84,26 @@ CREATE TABLE IF NOT EXISTS Reports (
     FOREIGN KEY (session_id) REFERENCES Sessions(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS Classrooms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    code TEXT UNIQUE NOT NULL,
+    instructor_name TEXT NOT NULL DEFAULT 'Faculty Instructor',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS SessionAlerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    timestamp TEXT NOT NULL,
+    alert_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    message TEXT NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES Sessions(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_attention_session_ts
     ON AttentionRecords(session_id, timestamp);
+CREATE INDEX IF NOT EXISTS idx_alerts_session_ts
+    ON SessionAlerts(session_id, timestamp);
 """

@@ -34,14 +34,34 @@ class DatabaseManager:
             conn.close()
 
     def init_db(self) -> None:
-        """Create tables if they do not exist and ensure a default user exists."""
+        """Create tables if they do not exist, migrate Phase 2 columns, and seed defaults."""
         with self._connection() as conn:
             conn.executescript(SCHEMA_SQL)
+            # Safe Phase 2 migrations for existing databases
+            sess_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(Sessions)").fetchall()
+            }
+            if "classroom_code" not in sess_cols:
+                conn.execute(
+                    "ALTER TABLE Sessions ADD COLUMN classroom_code TEXT NOT NULL DEFAULT 'MCA-2026'"
+                )
+            if "source_mode" not in sess_cols:
+                conn.execute(
+                    "ALTER TABLE Sessions ADD COLUMN source_mode TEXT NOT NULL DEFAULT 'Live Webcam'"
+                )
+
             cur = conn.execute("SELECT COUNT(*) AS cnt FROM Users")
             if cur.fetchone()["cnt"] == 0:
                 conn.execute(
                     "INSERT INTO Users (name, email, role) VALUES (?, ?, ?)",
                     ("Demo Student", "student@bca-project.local", "student"),
+                )
+
+            class_cur = conn.execute("SELECT COUNT(*) AS cnt FROM Classrooms")
+            if class_cur.fetchone()["cnt"] == 0:
+                conn.execute(
+                    "INSERT INTO Classrooms (name, code, instructor_name, created_at) VALUES (?, ?, ?, ?)",
+                    ("MCA Final Year Cohort", "MCA-2026", "Faculty Instructor", utc_now_iso()),
                 )
 
     def get_or_create_user(self, name: str, email: str, role: str = "student") -> int:
@@ -66,15 +86,77 @@ class DatabaseManager:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def create_session(self, user_id: int, start_time: Optional[str] = None) -> int:
+    def create_session(
+        self,
+        user_id: int,
+        start_time: Optional[str] = None,
+        classroom_code: str = "MCA-2026",
+        source_mode: str = "Live Webcam",
+    ) -> int:
         """Start and persist a new monitoring session."""
         ts = start_time or utc_now_iso()
         with self._connection() as conn:
             cur = conn.execute(
-                "INSERT INTO Sessions (user_id, start_time) VALUES (?, ?)",
-                (user_id, ts),
+                "INSERT INTO Sessions (user_id, start_time, classroom_code, source_mode) VALUES (?, ?, ?, ?)",
+                (user_id, ts, classroom_code, source_mode),
             )
             return int(cur.lastrowid)
+
+    def get_or_create_classroom(
+        self, name: str, code: str, instructor_name: str = "Faculty Instructor"
+    ) -> int:
+        """Return existing classroom ID by code or create a new classroom."""
+        clean_code = code.strip().upper()
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT id FROM Classrooms WHERE code = ?", (clean_code,)
+            ).fetchone()
+            if row:
+                return int(row["id"])
+            cur = conn.execute(
+                "INSERT INTO Classrooms (name, code, instructor_name, created_at) VALUES (?, ?, ?, ?)",
+                (name.strip(), clean_code, instructor_name.strip(), utc_now_iso()),
+            )
+            return int(cur.lastrowid)
+
+    def list_classrooms(self) -> List[Dict[str, Any]]:
+        """List all configured classrooms."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT id, name, code, instructor_name, created_at FROM Classrooms ORDER BY id ASC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def log_session_alert(
+        self,
+        session_id: int,
+        alert_type: str,
+        severity: str,
+        message: str,
+        timestamp: Optional[str] = None,
+    ) -> int:
+        """Persist a triggered session alert event."""
+        ts = timestamp or utc_now_iso()
+        with self._connection() as conn:
+            cur = conn.execute(
+                "INSERT INTO SessionAlerts (session_id, timestamp, alert_type, severity, message) VALUES (?, ?, ?, ?, ?)",
+                (session_id, ts, alert_type, severity, message),
+            )
+            return int(cur.lastrowid)
+
+    def list_session_alerts(self, session_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        """List session alerts, optionally filtered by session_id."""
+        with self._connection() as conn:
+            if session_id is not None:
+                rows = conn.execute(
+                    "SELECT * FROM SessionAlerts WHERE session_id = ? ORDER BY id DESC",
+                    (session_id,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM SessionAlerts ORDER BY id DESC"
+                ).fetchall()
+            return [dict(r) for r in rows]
 
     def end_session(
         self, session_id: int, duration: float, end_time: Optional[str] = None
@@ -123,16 +205,20 @@ class DatabaseManager:
             )
             return int(cur.lastrowid)
 
-    def list_sessions(self) -> List[Dict[str, Any]]:
-        """Return all sessions joined with user info and record counts."""
+    def list_sessions(self, classroom_code: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Return all sessions (optionally filtered by classroom) joined with user info and record counts."""
+        where_clause = "WHERE s.classroom_code = ?" if classroom_code else ""
+        params = (classroom_code,) if classroom_code else ()
         with self._connection() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT
                     s.id,
                     s.user_id,
                     u.name AS user_name,
                     u.email AS user_email,
+                    s.classroom_code,
+                    s.source_mode,
                     s.start_time,
                     s.end_time,
                     s.duration,
@@ -140,11 +226,23 @@ class DatabaseManager:
                 FROM Sessions s
                 JOIN Users u ON s.user_id = u.id
                 LEFT JOIN AttentionRecords ar ON ar.session_id = s.id
+                {where_clause}
                 GROUP BY s.id
                 ORDER BY s.id DESC
-                """
+                """,
+                params,
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def get_classroom_sessions_with_records(
+        self, classroom_code: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Fetch sessions with their ordered telemetry records for classroom-level aggregation."""
+        sessions = self.list_sessions(classroom_code=classroom_code)
+        return [
+            {"session": sess, "records": self.get_session_records(int(sess["id"]))}
+            for sess in sessions
+        ]
 
     def get_session(self, session_id: int) -> Optional[Dict[str, Any]]:
         """Fetch a single session with user details."""

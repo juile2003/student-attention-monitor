@@ -8,16 +8,15 @@
 
 ## Features
 
-- **Webcam Integration (`detection/face_detection.py`)**: Real-time OpenCV webcam capture with permission-error handling, disconnection detection, and optional camera-free *Simulated Demo Feed*.
+- **Webcam, Browser Snapshot & Demo Feed (`detection/face_detection.py`)**: Real-time OpenCV webcam capture with permission-error handling, disconnection detection, browser-native `st.camera_input` snapshot support, low-light CLAHE enhancement, and *Simulated Demo Feed*.
 - **Face Landmarks (`MediaPipe FaceLandmarker`)**: 478-point facial & iris landmark detection with conservative multi-face handling.
-- **Eye & Blink Detection (`detection/eye_detection.py`)**: Exact Eye Aspect Ratio (EAR) calculation, optional 30-frame personalized EAR calibration, and blink vs. prolonged eye-closure separation.
-- **Approximate Gaze Tracking (`detection/gaze_tracking.py`)**: Iris-within-eye-contour ratio estimation (`Looking Center`, `Left`, `Right`, `Up`, `Down`, `Unknown`).
-- **3D Head Pose Estimation (`detection/head_pose.py`)**: OpenCV `solvePnP` Yaw, Pitch, and Roll angles with projected visual orientation ray.
-- **Temporal Attention Classification (`analytics/attention.py`)**: Rule-based baseline with sliding-window smoothing across 6 states (`Screen-Oriented`, `Looking Away`, `Eyes Closed`, `Face Not Detected`, `Camera Unavailable`, `Uncertain`).
-- **Time-Weighted Session Analytics (`analytics/metrics.py`, `analytics/graph.py`)**: Excludes `Camera Unavailable` intervals from the visual attention denominator; generates 5 interactive Plotly charts.
-- **Streamlit Dashboard (`app.py`, `dashboard/components.py`)**: Dark/Light mode, live monitoring preview, metric cards, session history, model info, and PDF/CSV report export.
-- **SQLite Persistence (`database/db.py`)**: `Users`, `Sessions`, `AttentionRecords`, and `Reports` tables.
-- **Honest ML Pipeline (`models/train.py`)**: Ready to train a scikit-learn Random Forest classifier on real labelled CSV data without fabricating accuracy metrics.
+- **Eye, Blink & PERCLOS (`detection/eye_detection.py`)**: Exact Eye Aspect Ratio (EAR) calculation, optional 30-frame personalized EAR calibration, blink vs. prolonged eye-closure separation, and rolling 60s PERCLOS drowsiness index.
+- **Calibrated Gaze & Kalman Head Pose (`detection/gaze_tracking.py`, `detection/head_pose.py`)**: Iris-within-eye-contour ratio estimation with personal center calibration and Kalman-filtered OpenCV `solvePnP` Yaw/Pitch/Roll.
+- **Temporal Classifier, Grace Window & Alerts (`analytics/attention.py`)**: 6-state temporal classification with configurable Note-Taking Grace Window and real-time `SessionAlertEvaluator` rules.
+- **Multi-Student Classroom & Benchmarking (`analytics/metrics.py`, `analytics/graph.py`)**: Time-weighted session analytics, Classroom Overview with Instructor RBAC (`PIN: 2026`), student comparison & heatmap charts, and Phase 2 model benchmark/ROC visualizations.
+- **ML Training & Benchmarking (`models/train.py`, `models/predict.py`)**: Honest training & evaluation comparing Rule-Based Baseline vs. Random Forest vs. Neural Network (`MLPClassifier`) on user-collected or uploaded CSV datasets.
+- **SQLite Persistence & Batch Reports (`database/db.py`, `reports/report_generator.py`)**: `Users`, `Classrooms`, `Sessions`, `AttentionRecords`, `SessionAlerts`, and `Reports` tables with single-session and batch classroom CSV/PDF exports.
+- **Docker Packaging (`Dockerfile`)**: Ready for containerized cloud deployment.
 
 ---
 

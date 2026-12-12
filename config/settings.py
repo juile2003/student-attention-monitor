@@ -1,5 +1,6 @@
 """Central configuration settings for the AI Student Attention Monitoring System."""
 
+import os
 from pathlib import Path
 
 # Project directories
@@ -21,6 +22,11 @@ FRAME_WIDTH = 640
 FRAME_HEIGHT = 480
 TARGET_FPS = 15
 CAMERA_DISCONNECT_GRACE_SEC = 2.0
+
+# Phase 2 Low-light adaptive preprocessing (CLAHE)
+LOW_LIGHT_LUMA_THRESHOLD = 85.0
+CLAHE_CLIP_LIMIT = 2.0
+CLAHE_TILE_GRID_SIZE = (8, 8)
 
 # MediaPipe Face Landmarker / Face Mesh settings
 MAX_NUM_FACES = 2  # Conservative handling when multiple faces appear
@@ -85,6 +91,17 @@ ATTENTION_STATES = [
 # Temporal smoothing settings
 TEMPORAL_WINDOW_SIZE = 8
 TEMPORAL_HYSTERESIS_MIN_SHARE = 0.50
+
+# Phase 2 PERCLOS, Note-Taking Grace Window, and Alert Rules
+PERCLOS_WINDOW_SEC = 60.0
+PERCLOS_ALERT_THRESHOLD_PCT = 15.0
+NOTE_TAKING_GRACE_SEC = 4.0
+NOTE_TAKING_PITCH_MIN_DEG = -35.0
+LOOKING_AWAY_ALERT_SEC = 10.0
+FACE_ABSENT_ALERT_SEC = 15.0
+
+# Phase 2 Instructor RBAC PIN (overridable via environment variable)
+DEFAULT_INSTRUCTOR_PIN = os.environ.get("ATTENTION_INSTRUCTOR_PIN", "2026")
 
 # Color palette (hex) for consistent dashboard & chart styling
 STATE_COLORS = {

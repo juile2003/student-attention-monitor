@@ -47,6 +47,18 @@ class GazeTracker:
         self.right_thresh = right_thresh
         self.up_thresh = up_thresh
         self.down_thresh = down_thresh
+        self.center_h_offset: float = 0.0
+        self.center_v_offset: float = 0.0
+
+    def calibrate_center(self, observed_h_ratio: float, observed_v_ratio: float) -> None:
+        """Store personal screen-center iris offset relative to canonical (0.5, 0.5)."""
+        self.center_h_offset = float(np.clip(observed_h_ratio - 0.5, -0.20, 0.20))
+        self.center_v_offset = float(np.clip(observed_v_ratio - 0.5, -0.20, 0.20))
+
+    def reset_calibration(self) -> None:
+        """Reset personalized gaze center offsets."""
+        self.center_h_offset = 0.0
+        self.center_v_offset = 0.0
 
     @staticmethod
     def _eye_iris_ratios(
@@ -102,8 +114,10 @@ class GazeTracker:
                 available=False,
             )
 
-        h_ratio = float(np.mean([r[0] for r in valid]))
-        v_ratio = float(np.mean([r[1] for r in valid]))
+        raw_h = float(np.mean([r[0] for r in valid]))
+        raw_v = float(np.mean([r[1] for r in valid]))
+        h_ratio = float(np.clip(raw_h - self.center_h_offset, 0.0, 1.0))
+        v_ratio = float(np.clip(raw_v - self.center_v_offset, 0.0, 1.0))
 
         if h_ratio < self.left_thresh:
             direction = "Looking Left"

@@ -177,3 +177,71 @@ def export_session_pdf(
     if db is not None and session_id > 0:
         db.save_report(session_id=session_id, report_path=str(pdf_path))
     return pdf_path
+
+
+def export_classroom_csv(
+    classroom_code: str,
+    student_df: Any,
+    output_dir: Path = REPORTS_DIR,
+) -> Path:
+    """Phase 2: Export aggregated multi-student classroom summary to CSV."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    csv_path = output_dir / f"classroom_{classroom_code}_{ts_tag}.csv"
+    student_df.to_csv(csv_path, index=False)
+    return csv_path
+
+
+def export_classroom_pdf(
+    classroom_code: str,
+    summary: Dict[str, Any],
+    output_dir: Path = REPORTS_DIR,
+) -> Path:
+    """Phase 2: Generate a multi-student batch classroom summary PDF report."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    pdf_path = output_dir / f"classroom_{classroom_code}_{ts_tag}.pdf"
+
+    pdf = _ReportPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, f"Phase 2 Batch Classroom Summary - {classroom_code}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_font("Helvetica", "", 10)
+    summary_lines = [
+        f"Generated At (UTC): {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
+        f"Unique Students: {summary.get('unique_students', 0)} | Total Sessions: {summary.get('total_sessions', 0)}",
+        f"Class Average Visual Attention: {summary.get('avg_visual_attention_pct', 0.0):.1f}%",
+        f"Class Average Face Detection: {summary.get('avg_face_detection_pct', 0.0):.1f}%",
+        f"Total Valid Observation Time: {summary.get('total_valid_sec', 0.0):.1f} s",
+        f"Total Camera Unavailable Time (Excluded): {summary.get('total_camera_unavailable_sec', 0.0):.1f} s",
+    ]
+    for line in summary_lines:
+        pdf.cell(0, 6, line, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(4)
+
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(0, 7, "Per-Student Breakdown", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_font("Helvetica", "", 9)
+    student_df = summary.get("student_df")
+    if student_df is not None and not student_df.empty:
+        for _, row in student_df.iterrows():
+            pdf.multi_cell(
+                pdf.epw,
+                5.5,
+                (
+                    f"- {row['Student']} ({row['Email']}): {row['Sessions']} sessions | "
+                    f"Valid {row['Valid Time (s)']}s | Attention {row['Visual Attention (%)']}% | "
+                    f"Looking Away {row['Looking Away (s)']}s | Eyes Closed {row['Eyes Closed (s)']}s"
+                ),
+                new_x=XPos.LMARGIN,
+                new_y=YPos.NEXT,
+            )
+    else:
+        pdf.cell(0, 6, "No student telemetry records available for this classroom.", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    pdf.output(str(pdf_path))
+    return pdf_path

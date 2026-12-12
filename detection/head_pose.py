@@ -56,6 +56,33 @@ def _normalize_angle(deg: float) -> float:
     return float(angle)
 
 
+class ScalarKalmanFilter:
+    """Lightweight 1D Kalman filter for smoothing 3D head pose Euler angles."""
+
+    def __init__(self, process_noise: float = 0.08, measurement_noise: float = 1.2) -> None:
+        self.q = float(process_noise)
+        self.r = float(measurement_noise)
+        self.x: Optional[float] = None
+        self.p: float = 1.0
+
+    def reset(self) -> None:
+        self.x = None
+        self.p = 1.0
+
+    def update(self, measurement: float) -> float:
+        z = float(measurement)
+        if self.x is None:
+            self.x = z
+            return self.x
+        # Predict
+        self.p = self.p + self.q
+        # Update
+        k = self.p / (self.p + self.r)
+        self.x = self.x + k * (z - self.x)
+        self.p = (1.0 - k) * self.p
+        return float(self.x)
+
+
 class HeadPoseEstimator:
     """Estimates head Yaw, Pitch, and Roll using 6 facial landmarks and solvePnP."""
 
@@ -65,11 +92,22 @@ class HeadPoseEstimator:
         pitch_up_thresh: float = HEAD_PITCH_UP_THRESHOLD_DEG,
         pitch_down_thresh: float = HEAD_PITCH_DOWN_THRESHOLD_DEG,
         roll_thresh: float = HEAD_ROLL_THRESHOLD_DEG,
+        use_kalman: bool = True,
     ) -> None:
         self.yaw_thresh = yaw_thresh
         self.pitch_up_thresh = pitch_up_thresh
         self.pitch_down_thresh = pitch_down_thresh
         self.roll_thresh = roll_thresh
+        self.use_kalman = use_kalman
+        self._kalman_yaw = ScalarKalmanFilter()
+        self._kalman_pitch = ScalarKalmanFilter()
+        self._kalman_roll = ScalarKalmanFilter()
+
+    def reset_filter(self) -> None:
+        """Reset Kalman angle filters between sessions."""
+        self._kalman_yaw.reset()
+        self._kalman_pitch.reset()
+        self._kalman_roll.reset()
 
     def estimate(
         self,
@@ -118,6 +156,11 @@ class HeadPoseEstimator:
         pitch = _normalize_angle(angles[0])
         yaw = _normalize_angle(angles[1])
         roll = _normalize_angle(angles[2])
+
+        if self.use_kalman:
+            yaw = self._kalman_yaw.update(yaw)
+            pitch = self._kalman_pitch.update(pitch)
+            roll = self._kalman_roll.update(roll)
 
         direction = self._classify_direction(yaw, pitch, roll)
         return HeadPoseResult(
