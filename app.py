@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import time
 from pathlib import Path
@@ -114,6 +115,8 @@ def _init_state() -> None:
         "collected_samples": [],
         "_last_db_log": 0.0,
         "_live_step": 0,
+        "_last_snapshot_digest": None,
+        "_last_snapshot_telemetry": None,
         "_webcam": None,
         "_eye_detector": None,
         "_gaze_tracker": None,
@@ -222,6 +225,8 @@ def _start_new_session(db: DatabaseManager, user_id: int) -> None:
     st.session_state.last_exported_csv = None
     st.session_state._last_db_log = 0.0
     st.session_state._live_step = 0
+    st.session_state._last_snapshot_digest = None
+    st.session_state._last_snapshot_telemetry = None
     st.session_state._eye_detector = None
     st.session_state._gaze_tracker = None
     st.session_state._head_pose_estimator = None
@@ -800,23 +805,77 @@ def _live_monitoring_fragment(db: DatabaseManager) -> None:
 
 
 def _render_browser_camera_snapshot_flow(db: DatabaseManager) -> None:
-    """Browser-native st.camera_input capture flow for cloud/headless deployments."""
+    """Browser-native st.camera_input (plus image upload fallback) capture flow."""
     _ensure_live_processors(calibrate=bool(st.session_state.get("auto_calibrate_ear", False)))
-    cam_file = st.camera_input(
-        "Browser Camera Snapshot (runs MediaPipe + Phase 2 pipeline on captured frame)",
-        key="browser_camera_input",
-    )
-    if cam_file is not None:
-        file_bytes = np.frombuffer(cam_file.getvalue(), dtype=np.uint8)
+
+    snap_col1, snap_col2 = st.columns([1.4, 1.0])
+    with snap_col1:
+        cam_file = st.camera_input(
+            "Browser Camera Snapshot (click Take Photo to analyze)",
+            key="browser_camera_input",
+        )
+    with snap_col2:
+        uploaded_frame = st.file_uploader(
+            "Or Upload Image Frame (.jpg / .png) if browser camera is blocked",
+            type=["jpg", "jpeg", "png"],
+            key="browser_snapshot_upload",
+        )
+
+    source_file = cam_file if cam_file is not None else uploaded_frame
+    if source_file is not None:
+        raw_bytes = source_file.getvalue()
+        digest = hashlib.sha256(raw_bytes).hexdigest()
+        file_bytes = np.frombuffer(raw_bytes, dtype=np.uint8)
         frame_bgr = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
-        if frame_bgr is not None:
+
+        if frame_bgr is None:
+            st.error("Could not decode the captured/uploaded image frame.")
+            return
+
+        if digest != st.session_state.get("_last_snapshot_digest"):
+            auto_started = False
+            if not st.session_state.monitoring:
+                _start_new_session(db, st.session_state.selected_user_id)
+                _ensure_live_processors(calibrate=bool(st.session_state.get("auto_calibrate_ear", False)))
+                auto_started = True
             now_mono = time.monotonic()
             elapsed = now_mono - (st.session_state.session_start_mono or now_mono)
             telemetry = _process_bgr_frame(frame_bgr, now_mono)
             _record_telemetry_and_alerts(db, telemetry, now_mono, elapsed, force_log=True)
+            st.session_state._last_snapshot_digest = digest
+            st.session_state._last_snapshot_telemetry = telemetry
+            if auto_started:
+                st.rerun()
             _render_live_telemetry_panel(elapsed, telemetry)
             return
-    _render_stopped_monitoring_view()
+
+        if st.session_state.monitoring:
+            now_mono = time.monotonic()
+            elapsed = now_mono - (st.session_state.session_start_mono or now_mono)
+            telemetry = st.session_state.get("_last_snapshot_telemetry") or _process_bgr_frame(
+                frame_bgr, now_mono
+            )
+            _render_live_telemetry_panel(elapsed, telemetry)
+            return
+
+        _render_stopped_monitoring_view()
+        return
+
+    metrics = compute_session_metrics(
+        st.session_state.live_records, blink_count=st.session_state.blink_count
+    )
+    render_top_metric_cards(
+        session_duration_sec=metrics.total_session_sec,
+        face_status="Waiting for Snapshot",
+        visual_attention_pct=metrics.visual_attention_pct,
+        blink_count=st.session_state.blink_count,
+        blink_rate_per_min=st.session_state.blink_rate,
+        perclos_pct=st.session_state.last_perclos,
+    )
+    st.info(
+        "Browser Camera Snapshot is ready. Click **Take Photo** on the camera widget above "
+        "(grant browser camera permission if prompted), or upload a `.jpg`/`.png` frame on the right."
+    )
 
 
 def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
@@ -928,11 +987,10 @@ def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
                 key="model_choice_select",
             )
 
-    if st.session_state.monitoring:
-        if st.session_state.input_source == "Browser Camera Snapshot":
-            _render_browser_camera_snapshot_flow(db)
-        else:
-            _live_monitoring_fragment(db)
+    if st.session_state.input_source == "Browser Camera Snapshot":
+        _render_browser_camera_snapshot_flow(db)
+    elif st.session_state.monitoring:
+        _live_monitoring_fragment(db)
     else:
         _render_stopped_monitoring_view()
 

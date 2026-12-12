@@ -271,3 +271,38 @@ def test_app_rbac_classroom_and_model_pages(tmp_path: Path):
         assert not at.exception
 
     st.cache_resource.clear()
+
+
+def test_browser_camera_snapshot_flow(tmp_path: Path):
+    import cv2
+
+    st.cache_resource.clear()
+    test_db = DatabaseManager(db_path=tmp_path / "cam_snap.db")
+    app_path = Path(__file__).resolve().parent.parent / "app.py"
+
+    blank = np.zeros((240, 320, 3), dtype=np.uint8)
+    ok, buf = cv2.imencode(".jpg", blank)
+    assert ok
+
+    with patch("database.db.DatabaseManager", return_value=test_db):
+        at = AppTest.from_file(app_path, default_timeout=15).run()
+        assert not at.exception
+
+        # Selecting Browser Camera Snapshot immediately shows camera_input without needing Start first
+        at.selectbox(key="video_source_select").select("Browser Camera Snapshot").run()
+        assert not at.exception
+        assert len(at.camera_input) == 1
+
+        # Taking a snapshot auto-starts session, processes frame, and updates live_records + graphs
+        at.camera_input(key="browser_camera_input").upload("snap.jpg", buf.tobytes()).run()
+        assert not at.exception
+        assert at.session_state["monitoring"] is True
+        assert len(at.session_state["live_records"]) == 1
+        assert len(at.get("plotly_chart")) == 5
+
+        # Stopping monitoring must stay stopped even though camera_input still holds the photo
+        at.button(key="stop_monitoring_btn").click().run()
+        assert not at.exception
+        assert at.session_state["monitoring"] is False
+
+    st.cache_resource.clear()
