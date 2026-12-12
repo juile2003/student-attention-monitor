@@ -1,6 +1,6 @@
 # Complete Academic Presentation Pack (Minor + Major Project) & 35 Viva Q&A
 
-> **Presentation Structure:** Designed so you can present **both** what is **built and working today (Phase 1 — Minor Project)** and what will be **completed in the final submission (Phase 2 — Major Project)**.
+> **Presentation Structure:** Covers both **Phase 1 (Minor Project MVP on `main`)** and **Phase 2 (Major Project Complete on `major-2`)**.
 
 ---
 
@@ -107,22 +107,20 @@
 ---
 
 ### Slide 11: Testing & Honest Verification Results
-- **Automated `pytest` Suite (8/8 Passing):**
-  - Open vs. closed EAR math, blink vs. prolonged closure separation
-  - Iris gaze directions (`Center`, `Left`, `Right`) & `solvePnP` head pose
-  - Blank-frame `FaceLandmarker`, 6-state temporal classifier, `Camera Unavailable` denominator exclusion
-  - SQLite CRUD persistence + real CSV & PDF export verification
-- **Streamlit `AppTest` & Cross-Platform Scripts:** `app.py` renders with zero exceptions; `./setup.sh --test` & `./run.sh --test` verified on macOS.
-- **Academic Honesty:** Phase 1 explicitly reports itself as a **Rule-Based Prototype** with zero fabricated ML accuracy.
+- **Automated `pytest` + `AppTest` Suite (17/17 Passing on `major-2`):**
+  - Core CV: EAR math, blink vs. closure timing, PERCLOS, iris gaze + center calibration, `solvePnP` + Kalman smoothing, `FaceLandmarker` + low-light CLAHE.
+  - Analytics & ML: 6-state temporal smoothing, Note-Taking Grace Window, `SessionAlertEvaluator`, `Camera Unavailable` denominator exclusion, multi-model benchmark (Rule-Based vs. RF vs. MLP + ROC).
+  - Persistence, Reports & UI: SQLite classrooms/alerts, individual & batch classroom CSV/PDF exports, live real-time graphs, Instructor RBAC, and Browser Camera Snapshot (`st.camera_input`).
+- **Academic Honesty:** Without a user-collected or uploaded CSV, the app transparently reports itself as a **Rule-Based Prototype** with zero fabricated ML accuracy.
 
 ---
 
-### Slide 12: Phase 2 — Major Project Plan (Complete Final System)
-1. **Real Dataset Training & Benchmarking:** Train Random Forest & PyTorch CNN on licensed datasets (MRL Eye, MPIIGaze, BIWI) + team-collected feature CSVs (`models/train.py`).
-2. **Model Evaluation Metrics:** Present real Accuracy, Precision, Recall, F1-score, Confusion Matrix, and CPU FPS comparison.
-3. **Multi-Student Classroom View:** Instructor login (RBAC) + aggregated class dashboard.
-4. **WebRTC Streaming & Cloud Deploy:** Browser-native `streamlit-webrtc` + Docker deployment.
-5. **Note-Taking Grace Window:** Distinguish brief downward note-taking from prolonged distraction.
+### Slide 12: Phase 2 — Major Project Implementation (`major-2` Complete)
+1. **Multi-Model ML Training & Benchmarking:** Interactive sample capture + CSV upload, stratified training & comparison of **Rule-Based Baseline**, **Random Forest**, and **Neural Network (MLP)** (`models/train.py`).
+2. **Enhanced CV Pipeline:** LAB-space low-light CLAHE, rolling 60s PERCLOS drowsiness index, calibrated gaze center, and Kalman-filtered 3D head pose.
+3. **Multi-Student Classroom View & RBAC:** Instructor PIN unlock (`2026`), student comparison bar chart, Student × Session heatmap, alerts log, and batch classroom CSV/PDF reports.
+4. **Browser Camera Snapshot & Docker:** Native `st.camera_input` + image upload fallback and `Dockerfile` for cloud deployment.
+5. **Note-Taking Grace Window:** Configurable grace timer preventing brief downward glances from triggering false `Looking Away` penalties.
 
 ---
 

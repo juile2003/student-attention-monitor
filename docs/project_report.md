@@ -3,8 +3,8 @@
 ## AI-Based Student Attention Monitoring System Using Computer Vision and Deep Learning
 
 > **Project Delivery Structure:** This document covers the complete **Two-Phase Academic Roadmap**:
-> - **Part I — Minor Project (Current Phase / Mid-Term Evaluation):** The working, tested, real-time Computer Vision MVP demonstrated today.
-> - **Part II — Major Project (Final Phase / Final Submission):** The complete production-ready expansion incorporating trained Deep Learning/ML models on labelled datasets, multi-student classroom support, WebRTC streaming, and cloud deployment.
+> - **Part I — Minor Project (`main` branch):** The working, tested, real-time Computer Vision MVP.
+> - **Part II — Major Project (`major-2` branch — Implemented & Verified):** The complete production-ready system incorporating CLAHE low-light enhancement, PERCLOS drowsiness index, Kalman 3D head pose smoothing, Note-Taking Grace Window, configurable alerts, Multi-Model Benchmarking (Rule-Based vs. Random Forest vs. Neural Network MLP), Multi-Student Classroom Overview with Instructor RBAC, Browser Camera Snapshot (`st.camera_input`), Batch Classroom PDF/CSV reports, and Docker packaging.
 
 ---
 
@@ -57,7 +57,7 @@ This project presents a privacy-conscious, real-time **AI-Based Student Attentio
 
 In **Phase 1 (Minor Project — Implemented & Demonstrated Now)**, the system extracts 478 facial and iris landmarks per frame, calculates the **Eye Aspect Ratio (EAR)** with personalized calibration to separate normal blinking from prolonged eye closure, estimates approximate **iris-based gaze direction**, and computes 3D **head pose (Yaw, Pitch, Roll)** via OpenCV `solvePnP`. A temporal rule-based classifier maps observations into six states (`Screen-Oriented`, `Looking Away`, `Eyes Closed`, `Face Not Detected`, `Camera Unavailable`, `Uncertain`) while excluding hardware outages from the visual attention denominator. Telemetry (never raw video) is logged to SQLite and exported to CSV and chart-embedded PDF reports via cross-platform setup/run scripts for macOS, Linux, and Windows.
 
-In **Phase 2 (Major Project — Final Complete System)**, the MVP will be extended with dataset-trained Machine Learning and Deep Learning classifiers (Random Forest & PyTorch CNN evaluated with real confusion matrices and F1-scores), multi-student classroom aggregation, browser-native WebRTC streaming, note-taking grace windows, and role-based instructor dashboards.
+In **Phase 2 (Major Project — Implemented on `major-2`)**, the system extends the MVP with adaptive LAB-space CLAHE low-light enhancement, rolling 60-second PERCLOS drowsiness tracking, personal gaze center calibration, Kalman-filtered 3D head pose smoothing, a configurable Note-Taking Grace Window, real-time `SessionAlertEvaluator` alerts, multi-model training & benchmarking (`Rule-Based Baseline` vs. `Random Forest` vs. `Neural Network MLP` with ROC curves and confusion matrices on user-collected/uploaded datasets), browser-native `st.camera_input` snapshot + image upload fallback, Multi-Student Classroom Overview with Instructor Role-Based Access Control (RBAC), batch classroom PDF/CSV reports, and Docker containerization.
 
 > **Core Scientific Boundary:** The system estimates **observable visual attention indicators only** and does not claim to determine cognitive listening, comprehension, or learning.
 
@@ -301,7 +301,7 @@ student-attention-monitor/
 
 ## 20. Testing & Observed Verification Results
 
-### 20.1 Automated Verification Executed (Phase 1)
+### 20.1 Automated Verification Executed (Phase 1 + Phase 2 on `major-2`)
 All automated tests were executed using `.venv/bin/pytest -v` and `streamlit.testing.v1.AppTest`:
 
 | Test Case / Check | Module Verified | Observed Result |
@@ -314,8 +314,15 @@ All automated tests were executed using `.venv/bin/pytest -v` and `streamlit.tes
 | `test_attention_classifier_states_and_camera_separation` | `analytics/attention.py` | **PASSED** (All 6 states + immediate camera outage handling) |
 | `test_time_weighted_metrics_excludes_camera_unavailable` | `analytics/metrics.py` | **PASSED** (Excludes `Camera Unavailable` from denominator) |
 | `test_sqlite_and_report_export` | `database/db.py`, `reports/report_generator.py` | **PASSED** (SQLite persistence + valid CSV & PDF >1 KB) |
-| `AppTest.from_file('app.py')` | `app.py` | **PASSED** (Renders cleanly, zero exceptions/warnings) |
-| `./setup.sh --test` & `./run.sh --test` | Cross-platform Bash scripts | **PASSED** (8/8 tests passing on macOS) |
+| `test_single_live_record_renders_non_empty_charts` | `analytics/graph.py` | **PASSED** (All 5 Plotly charts render with 1+ live record) |
+| `test_dashboard_live_monitoring_renders_realtime_graphs` | `app.py` (`AppTest`) | **PASSED** (Live monitoring updates real-time graphs) |
+| `test_low_light_clahe_and_kalman_filter` | `detection/face_detection.py`, `detection/head_pose.py` | **PASSED** (LAB CLAHE + 1D Kalman smoothing) |
+| `test_perclos_and_gaze_center_calibration` | `detection/eye_detection.py`, `detection/gaze_tracking.py` | **PASSED** (Rolling PERCLOS + center calibration) |
+| `test_note_taking_grace_window_and_alert_evaluator` | `analytics/attention.py` | **PASSED** (Grace window + prolonged alerts) |
+| `test_phase2_multi_model_training_and_benchmarking` | `models/train.py`, `models/predict.py`, `analytics/graph.py` | **PASSED** (Rule-Based vs. RF vs. MLP benchmark + ROC) |
+| `test_classroom_db_summary_and_batch_reports` | `database/db.py`, `analytics/metrics.py`, `reports/report_generator.py` | **PASSED** (Classroom aggregation + batch CSV & PDF) |
+| `test_app_rbac_classroom_and_model_pages` | `app.py` (`AppTest`) | **PASSED** (Light mode default, Instructor RBAC, Classroom & Model pages) |
+| `test_browser_camera_snapshot_flow` | `app.py` (`AppTest`) | **PASSED** (`st.camera_input` capture, deduplication & stop flow) |
 
 ### 20.2 Live Manual Demonstration Checklist
 - [ ] Real webcam ON / OFF & OS permission denial handling
