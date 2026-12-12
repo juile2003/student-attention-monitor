@@ -948,44 +948,43 @@ def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
                 )
                 st.toast("Gaze center calibrated to current neutral position.")
 
-    with st.expander("Phase 2 Pipeline Settings (CLAHE, Kalman Pose, Grace Window, ML Model)"):
-        p1, p2, p3, p4 = st.columns(4)
-        with p1:
-            st.session_state.enable_clahe = st.toggle(
-                "Low-Light CLAHE",
-                value=st.session_state.enable_clahe,
-                key="enable_clahe_toggle",
-            )
-        with p2:
-            st.session_state.enable_kalman = st.toggle(
-                "Kalman Pose Filter",
-                value=st.session_state.enable_kalman,
-                key="enable_kalman_toggle",
-            )
-        with p3:
-            st.session_state.note_taking_grace_sec = st.slider(
-                "Note-Taking Grace (s)",
-                min_value=0.0,
-                max_value=8.0,
-                value=float(st.session_state.note_taking_grace_sec),
-                step=0.5,
-                key="note_grace_slider",
-            )
-        with p4:
-            model_opts = [
-                "Auto (Best Trained)",
-                "Rule-Based Prototype",
-                "Random Forest",
-                "Neural Network (MLP)",
-            ]
-            st.session_state.model_choice = st.selectbox(
-                "Classifier Model",
-                model_opts,
-                index=model_opts.index(st.session_state.model_choice)
-                if st.session_state.model_choice in model_opts
-                else 0,
-                key="model_choice_select",
-            )
+    p1, p2, p3, p4 = st.columns([1.0, 1.0, 1.3, 1.5], vertical_alignment="bottom")
+    with p1:
+        st.session_state.enable_clahe = st.toggle(
+            "Low-Light CLAHE",
+            value=st.session_state.enable_clahe,
+            key="enable_clahe_toggle",
+        )
+    with p2:
+        st.session_state.enable_kalman = st.toggle(
+            "Kalman Pose Filter",
+            value=st.session_state.enable_kalman,
+            key="enable_kalman_toggle",
+        )
+    with p3:
+        st.session_state.note_taking_grace_sec = st.slider(
+            "Note-Taking Grace (s)",
+            min_value=0.0,
+            max_value=8.0,
+            value=float(st.session_state.note_taking_grace_sec),
+            step=0.5,
+            key="note_grace_slider",
+        )
+    with p4:
+        model_opts = [
+            "Auto (Best Trained)",
+            "Rule-Based Prototype",
+            "Random Forest",
+            "Neural Network (MLP)",
+        ]
+        st.session_state.model_choice = st.selectbox(
+            "Classifier Model",
+            model_opts,
+            index=model_opts.index(st.session_state.model_choice)
+            if st.session_state.model_choice in model_opts
+            else 0,
+            key="model_choice_select",
+        )
 
     if st.session_state.input_source == "Browser Camera Snapshot":
         _render_browser_camera_snapshot_flow(db)
@@ -1248,7 +1247,7 @@ def _render_model_information(dark_mode: bool) -> None:
     st.markdown("### Dataset Collection & Training (No Fabricated Metrics)")
     csv_candidate = DATASETS_DIR / "processed" / "attention_features.csv"
 
-    with st.expander("Collect / Upload Real Labelled Samples"):
+    with st.expander("Collect / Upload Real Labelled Samples", expanded=True):
         label_choice = st.selectbox(
             "Label for Current Telemetry Snapshot",
             ["Screen-Oriented", "Looking Away", "Eyes Closed"],
@@ -1428,6 +1427,9 @@ def main() -> None:
         _release_webcam()
 
     st.title("AI Student Attention Monitoring System")
+    st.caption(
+        "Phase 2 Major System · Low-Light CLAHE · Kalman 3D Pose · PERCLOS · Note-Taking Grace · Multi-Model ML · Classroom RBAC"
+    )
 
     if page == "Dashboard":
         _run_live_monitoring_section(db, dark_mode=dark_mode)
