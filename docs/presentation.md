@@ -8,7 +8,7 @@
 
 ### Slide 1: Project Title
 - **Title:** AI-Based Student Attention Monitoring System Using Computer Vision and Deep Learning
-- **Subtitle:** MCA Project Presentation — Phase 1 (Minor Project MVP) & Phase 2 (Major Project Roadmap)
+- **Subtitle:** MCA Final Project Presentation — Phase 1 (`main`) & Phase 2 Complete (`major-2`)
 - **Team Members:** [Student Name(s) & Roll Number(s)]
 - **Guide:** [Supervisor Name] | **Institution:** [Institution Name]
 - **Speaker Note:** Introduce the project as a two-phase effort: today's live working Minor Project MVP and the complete Major Project architecture for the final semester defense.
@@ -43,13 +43,13 @@
 
 ---
 
-### Slide 5: Two-Phase Project Roadmap (Minor Now vs. Major Final)
-| Area | Phase 1: Minor Project (Shown Today) | Phase 2: Major Project (Final Submission) |
+### Slide 5: Two-Phase Project Evolution (Minor `main` → Major `major-2`)
+| Area | Phase 1: Minor Project (`main`) | Phase 2: Major Project (`major-2` Implemented) |
 | :--- | :--- | :--- |
-| **Core CV Pipeline** | Webcam + Demo Feed, MediaPipe 478 Landmarks, EAR, Gaze, `solvePnP` Head Pose | Low-light CLAHE enhancement + Kalman-smoothed 3D pose |
-| **Classification** | Rule-Based Baseline + 8-frame Temporal Smoothing (6 states) | **Trained Random Forest & PyTorch CNN** on real labelled datasets |
-| **Analytics & Reports** | Time-weighted metrics, 5 Plotly charts, SQLite, PDF & CSV exports | Class-wide multi-student aggregation + automated alert rules |
-| **Deployment** | Local cross-platform scripts (`setup.sh`/`run.sh`, `setup.bat`/`run.bat`) | **WebRTC browser streaming**, Role-Based Auth & Cloud/Docker deploy |
+| **Core CV Pipeline** | Webcam + Demo Feed, MediaPipe 478 Landmarks, EAR, Gaze, `solvePnP` Head Pose | + Low-light LAB CLAHE, **PERCLOS**, Gaze center calibration & **Kalman 3D pose** |
+| **Classification** | Rule-Based Baseline + 8-frame Temporal Smoothing (6 states) | + **Note-Taking Grace Window**, **Random Forest** & **Neural Network (MLP)** |
+| **Analytics & Reports** | Time-weighted metrics, 5 Plotly charts, SQLite, PDF & CSV exports | + `@st.fragment` live graphs, **Classroom Overview**, heatmaps, ROC curves & **Batch PDF/CSV** |
+| **Deployment & RBAC** | Local cross-platform scripts (`setup.sh`/`run.sh`, `setup.bat`/`run.bat`) | + **Browser Camera Snapshot** (`st.camera_input`), **Instructor RBAC**, **Docker** |
 
 ---
 
@@ -65,11 +65,11 @@
 
 ### Slide 7: Technology Stack (Cross-Platform)
 - **Language:** Python 3.12 (runs on macOS Apple Silicon, Linux, and Windows)
-- **Computer Vision:** OpenCV 4.11, MediaPipe 1.3 (`FaceLandmarker`), NumPy
-- **ML Pipeline:** Scikit-learn 1.10 (Random Forest ready), Joblib *(PyTorch CNN in Phase 2)*
-- **Dashboard & Charts:** Streamlit 1.68, Plotly 7.2, Matplotlib 3.11
-- **Database & Export:** SQLite 3 (`Users`, `Sessions`, `AttentionRecords`, `Reports`), `fpdf2` (PDF), Pandas (CSV)
-- **Cross-Platform Runners:** `setup.sh` / `run.sh` (Mac & Linux) and `setup.bat` / `run.bat` (Windows)
+- **Computer Vision:** OpenCV 4.11 (CLAHE + `solvePnP`), MediaPipe 1.3 (`FaceLandmarker`), NumPy 2.5
+- **ML Pipeline:** Scikit-learn 1.10 (`RandomForestClassifier` + `MLPClassifier` Neural Network), Joblib
+- **Dashboard & Charts:** Streamlit 1.68 (`@st.fragment`, `st.camera_input`, Light Mode default), Plotly 7.2, Matplotlib 3.11
+- **Database & Export:** SQLite 3 (6 tables: `Users`, `Classrooms`, `Sessions`, `AttentionRecords`, `SessionAlerts`, `Reports`), `fpdf2` 2.9, Pandas / PyArrow 26.0
+- **Runners & Packaging:** `setup.sh` / `run.sh`, `setup.bat` / `run.bat`, `Dockerfile`
 
 ---
 
@@ -132,8 +132,8 @@
 ---
 
 ### Slide 14: Conclusion
-- **Phase 1 (Today):** Delivered a clean, tested, cross-platform Computer Vision MVP with live dashboard, SQLite history, and PDF/CSV reports.
-- **Phase 2 (Final):** Ready modular architecture to plug in trained ML/DL models, multi-student WebRTC classrooms, and cloud deployment.
+- **Phase 1 (`main`):** Delivered a clean, tested, cross-platform Computer Vision MVP with live dashboard, SQLite history, and PDF/CSV reports.
+- **Phase 2 (`major-2`):** Completed with CLAHE low-light enhancement, PERCLOS, Kalman head pose, Note-Taking Grace Window, alerts, Browser Camera Snapshot, Multi-Model RF/MLP benchmarking, Instructor RBAC Classroom Overview, Batch PDF/CSV reports, Docker packaging, and 17/17 passing tests.
 - **Thank You!** Ready for Live Demonstration & Viva Questions.
 
 ---

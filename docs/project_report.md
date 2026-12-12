@@ -95,30 +95,30 @@ During online classes:
 8. Build a modern Streamlit dashboard (Dark/Light mode) with 5 real-time Plotly charts, SQLite persistence, and CSV/PDF report exports.
 9. Provide a clean, honest scikit-learn training module (`models/train.py`) ready for real labelled CSV datasets.
 
-### 8.2 Phase 2 Objectives — Major Project (Final Submission)
-1. Collect and curate properly licensed labelled datasets (e.g., MRL Eye Dataset, MPIIGaze, BIWI Head Pose, and IRB/consent-approved campus recordings).
-2. Train, tune, and benchmark **Random Forest** and **PyTorch CNN** models against the rule-based baseline using real train/test splits, precision, recall, F1-score, and confusion matrices.
-3. Add **Multi-Student Classroom View** & **Instructor Role-Based Access Control (RBAC)** so teachers can monitor aggregated class-wide visual attention trends.
-4. Integrate **WebRTC (`streamlit-webrtc`)** for cloud-hosted multi-user browser webcam streaming.
-5. Implement **Note-Taking Grace Windows** (distinguishing brief downward glances from sustained distraction) and configurable session alert thresholds.
-6. Package and deploy the complete application for institutional demonstration.
+### 8.2 Phase 2 Objectives — Major Project (Implemented on `major-2`)
+1. Support labelled dataset curation via interactive live landmark sample capture and CSV upload (`datasets/processed/attention_features.csv`) without fabricating data.
+2. Train, tune, and benchmark **Random Forest** and **Neural Network (`MLPClassifier`)** models against the **Rule-Based Baseline** using real stratified train/test splits, precision, recall, F1-score, macro-average ROC curves, and side-by-side confusion matrices.
+3. Add **Multi-Student Classroom Overview** & **Instructor Role-Based Access Control (RBAC)** so teachers can monitor aggregated class-wide visual attention trends, heatmaps, and alerts.
+4. Integrate **Browser Camera Snapshot (`st.camera_input`)** with `.jpg`/`.png` upload fallback and Docker packaging for cloud-hosted browser deployments.
+5. Implement **Note-Taking Grace Windows** (distinguishing brief downward glances from sustained distraction), **60s PERCLOS drowsiness tracking**, **Low-Light CLAHE**, **Kalman 3D head pose smoothing**, and **configurable session alert rules**.
+6. Provide direct UI pipeline controls, Light Mode default, and non-blocking `@st.fragment` real-time session graphs.
 
 ---
 
 ## 9. Two-Phase Feature Roadmap Matrix (Minor vs. Major Project)
 
-| Feature / Component | Minor Project (Shown Now — Phase 1) | Major Project (Final Time — Phase 2) |
+| Feature / Component | Minor Project (Phase 1 — `main`) | Major Project (Phase 2 — `major-2` Implemented) |
 | :--- | :--- | :--- |
-| **Video Acquisition** | Local OpenCV Webcam + Permission/Disconnect Handler + Simulated Demo Feed | Browser-based WebRTC streaming + Multi-camera / Multi-tab classroom feeds |
-| **Face & Landmark Engine** | MediaPipe Tasks `FaceLandmarker` (478 landmarks, CPU XNNPACK) | Optimized async pipeline + low-light adaptive preprocessing (CLAHE) |
-| **Eye & Blink Analysis** | Exact EAR formula, 30-frame calibration, blink (0.05–0.45s) vs closure (>0.80s) | Personalized blink baseline & PERCLOS drowsiness index |
-| **Gaze Tracking** | Approximate iris contour ratio (5 directions + Unknown) | Calibrated screen-zone mapping trained on MPIIGaze/GazeCapture |
-| **Head Pose Estimation** | 6-point `cv2.solvePnP` (Yaw, Pitch, Roll + nose ray) | Smooth Kalman-filtered 3D pose + BIWI-validated angular error benchmarking |
-| **Attention Classification** | Rule-based baseline + 8-frame temporal smoothing (6 explicit states) | Trained Random Forest + PyTorch CNN ensemble evaluated on real labelled data |
-| **Dataset & ML Evaluation** | Honest prototype mode + ready `models/train.py` CSV pipeline | Full benchmark report (Accuracy, Precision, Recall, F1, Confusion Matrix, ROC) |
-| **Dashboard & Charts** | Streamlit Dark/Light UI + 4 metric cards + 5 Plotly charts | Single-student + Class-wide instructor overview + real-time alert rules |
-| **Database & Privacy** | SQLite (`Users`, `Sessions`, `AttentionRecords`, `Reports`), no raw video | Optional PostgreSQL backend + encrypted auth + role-based instructor login |
-| **Reports & Packaging** | Automated CSV & chart-embedded PDF exports + `.sh`/`.bat` cross-run scripts | Scheduled batch class summaries + Docker / Cloud deployment |
+| **Video Acquisition** | Local OpenCV Webcam + Permission/Disconnect Handler + Simulated Demo Feed | Added **Browser Camera Snapshot (`st.camera_input`)** + `.jpg`/`.png` upload fallback & deduplication |
+| **Face & Landmark Engine** | MediaPipe Tasks `FaceLandmarker` (478 landmarks, CPU XNNPACK) | Added **Adaptive LAB-Space Low-Light CLAHE** preprocessing toggle |
+| **Eye & Blink Analysis** | Exact EAR formula, 30-frame calibration, blink (0.05–0.45s) vs closure (>0.80s) | Added rolling 60-second **PERCLOS drowsiness index** & alert trigger |
+| **Gaze Tracking** | Approximate iris contour ratio (5 directions + Unknown) | Added **Calibrate Gaze Center** personal offset calibration |
+| **Head Pose Estimation** | 6-point `cv2.solvePnP` (Yaw, Pitch, Roll + nose ray) | Added **Scalar Kalman Filter** 3D Yaw/Pitch/Roll smoothing |
+| **Attention Classification** | Rule-based baseline + 8-frame temporal smoothing (6 explicit states) | Added **Note-Taking Grace Window**, **Random Forest**, and **Neural Network (`MLPClassifier`)** selector |
+| **Dataset & ML Evaluation** | Honest prototype mode + ready `models/train.py` CSV pipeline | Multi-model benchmark (Accuracy, Precision, Recall, F1, Latency, **ROC-AUC**, **Confusion Matrices**) + live sample collector |
+| **Dashboard & Charts** | Streamlit UI + 4 metric cards + 5 Plotly charts | Default **Light Mode**, `@st.fragment` non-blocking real-time graphs, direct pipeline controls, **Classroom Overview** |
+| **Database & Privacy** | SQLite (`Users`, `Sessions`, `AttentionRecords`, `Reports`), no raw video | Added **`Classrooms`** & **`SessionAlerts`** tables + Instructor RBAC (`PIN: 2026`) |
+| **Reports & Packaging** | Automated CSV & chart-embedded PDF exports + `.sh`/`.bat` cross-run scripts | **Batch Classroom CSV/PDF** summary reports + **`Dockerfile` / `.dockerignore`** |
 
 ---
 
@@ -150,16 +150,16 @@ During online classes:
 
 ## 12. Technology Stack
 
-| Layer | Phase 1 (Implemented Now) | Phase 2 Additions (Final Major) |
+| Layer | Phase 1 Baseline (`main`) | Phase 2 Additions (`major-2` Implemented) |
 | :--- | :--- | :--- |
 | **Programming Language** | Python 3.12 (3.11+ compatible) | Python 3.12 |
-| **Computer Vision** | OpenCV 4.11, MediaPipe 1.3 (`FaceLandmarker`), NumPy | CLAHE low-light enhancement |
-| **Machine Learning / DL** | Scikit-learn 1.10 (pipeline ready), Joblib | Trained Random Forest + PyTorch CNN (eye/head patches) |
-| **Visualization** | Plotly 7.2, Matplotlib 3.11 | Multi-student heatmaps & comparative ROC curves |
-| **Web Dashboard** | Streamlit 1.68 (Dark/Light CSS theme) | `streamlit-webrtc` + Role-Based Auth |
-| **Database** | SQLite 3 (`Users`, `Sessions`, `AttentionRecords`, `Reports`) | SQLite / PostgreSQL migration option |
-| **Report Generation** | `fpdf2` 2.9 (PDF with charts), Pandas (CSV) | Multi-student batch PDF reports |
-| **Cross-Platform Tooling** | `uv` / `venv`, `setup.sh`, `run.sh`, `setup.bat`, `run.bat`, `pytest` | Docker containerization |
+| **Computer Vision** | OpenCV 4.11, MediaPipe 1.3 (`FaceLandmarker`), NumPy 2.x | LAB-space CLAHE low-light enhancement + Kalman 3D pose |
+| **Machine Learning / NN** | Scikit-learn 1.10 (pipeline ready), Joblib | Multi-model benchmark: Rule-Based vs. Random Forest vs. Neural Network (`MLPClassifier`) |
+| **Visualization** | Plotly 7.2, Matplotlib 3.11 | Classroom student bar chart, Student × Session heatmap, Benchmark & ROC curves |
+| **Web Dashboard** | Streamlit 1.68 (Light/Dark CSS theme) | `@st.fragment` real-time streaming, `st.camera_input` snapshot, Instructor RBAC (`PIN: 2026`) |
+| **Database** | SQLite 3 (`Users`, `Sessions`, `AttentionRecords`, `Reports`) | `Classrooms` & `SessionAlerts` tables + safe `ALTER TABLE` schema migrations |
+| **Report Generation** | `fpdf2` 2.9 (PDF with charts), Pandas (CSV) | Multi-student batch classroom CSV & PDF reports |
+| **Cross-Platform Tooling** | `uv` / `venv`, `setup.sh`, `run.sh`, `setup.bat`, `run.bat`, `pytest` | `Dockerfile` & `.dockerignore` containerization (`numpy>=2.0.0`, `pyarrow 26.x`) |
 
 ---
 
@@ -210,10 +210,11 @@ During online classes:
 5. **3D Head Pose Estimation:** `HeadPoseEstimator` solves `cv2.solvePnP` using 6 canonical facial landmarks and decomposes the rotation matrix via `cv2.RQDecomp3x3` into Yaw, Pitch, and Roll degrees.
 6. **Temporal Classification & Time-Weighted Analytics:** `AttentionClassifier` smooths frame decisions over an 8-frame sliding window (`min_share = 0.50`), while `Camera Unavailable` applies immediately. `compute_session_metrics()` integrates elapsed `dt` between timestamps (clamped at 2.0s) so FPS fluctuations never skew duration statistics.
 
-### 14.2 Phase 2 ML/DL Methodology (Planned for Final Submission)
-1. **Data Collection & Preprocessing:** Extract landmark feature vectors (`ear_avg`, `ear_left`, `ear_right`, `gaze_h_ratio`, `gaze_v_ratio`, `head_yaw`, `head_pitch`, `head_roll`) and cropped eye/face patches from licensed datasets.
-2. **Stratified Split & Training:** Train `RandomForestClassifier` (already scaffolded in `models/train.py`) and a lightweight PyTorch CNN on stratified 80/20 train/test splits.
-3. **Evaluation & Ablation:** Report real Accuracy, Weighted Precision, Recall, F1-score, Confusion Matrix, and inference latency (FPS) on CPU compared against the Phase 1 rule-based baseline.
+### 14.2 Phase 2 ML, Alerting & Classroom Methodology (Implemented on `major-2`)
+1. **Data Collection & Preprocessing:** Extract 8D landmark feature vectors (`ear_avg`, `ear_left`, `ear_right`, `gaze_h_ratio`, `gaze_v_ratio`, `head_yaw`, `head_pitch`, `head_roll`) via interactive UI capture (`append_labelled_samples_csv`) or CSV upload.
+2. **Stratified Split & Multi-Model Training:** Fit `StandardScaler + RandomForestClassifier` and `StandardScaler + MLPClassifier` (hidden layers `(64, 32)`) on an 80/20 stratified train/test split alongside the Phase 1 Rule-Based Baseline on the exact same test fold.
+3. **Evaluation & Ablation:** Compute real Accuracy, Weighted Precision, Recall, F1-Score, per-sample inference latency (`ms/sample`), macro-average ROC-AUC curves, and side-by-side Confusion Matrices (`confusion_matrix.png`).
+4. **Note-Taking Grace & Alerts:** `AttentionClassifier` tolerates moderate downward pitch within `note_taking_grace_sec` before classifying `Looking Away`, while `SessionAlertEvaluator` raises cooldown-gated alerts for prolonged distraction, face absence, or `PERCLOS >= 15%`.
 
 ---
 
@@ -234,10 +235,12 @@ $$\text{Visual Attention (\%)} = \frac{T_{\text{screen\_oriented}}}{\text{Valid 
 ## 16. Database Design (SQLite)
 
 Raw video is **never** persisted. Only structured telemetry is stored in `database/attention_monitor.db`:
-1. **`Users`:** `id` (PK), `name`, `email` (UNIQUE), `role` (`student` / `instructor` in Phase 2).
-2. **`Sessions`:** `id` (PK), `user_id` (FK), `start_time`, `end_time`, `duration`.
-3. **`AttentionRecords`:** `id` (PK), `session_id` (FK), `timestamp`, `face_detected`, `gaze_direction`, `eye_state`, `head_yaw`, `head_pitch`, `head_roll`, `predicted_state`. Indexed on `(session_id, timestamp)`.
-4. **`Reports`:** `id` (PK), `session_id` (FK), `generated_at`, `report_path`.
+1. **`Users`:** `id` (PK), `name`, `email` (UNIQUE), `role` (`student` / `instructor`).
+2. **`Classrooms`:** `id` (PK), `name`, `code` (UNIQUE), `instructor_name`, `created_at`.
+3. **`Sessions`:** `id` (PK), `user_id` (FK), `classroom_code`, `source_mode`, `start_time`, `end_time`, `duration`.
+4. **`AttentionRecords`:** `id` (PK), `session_id` (FK), `timestamp`, `face_detected`, `gaze_direction`, `eye_state`, `head_yaw`, `head_pitch`, `head_roll`, `predicted_state`. Indexed on `(session_id, timestamp)`.
+5. **`SessionAlerts`:** `id` (PK), `session_id` (FK), `timestamp`, `alert_type`, `severity`, `message`. Indexed on `(session_id, timestamp)`.
+6. **`Reports`:** `id` (PK), `session_id` (FK), `generated_at`, `report_path`.
 
 ---
 
@@ -346,7 +349,7 @@ All automated tests were executed using `.venv/bin/pytest -v` and `streamlit.tes
 
 ## 22. Conclusion
 
-This project successfully delivers a complete **Phase 1 Minor Project MVP** that demonstrates real-time facial landmark tracking, calibrated EAR blink detection, approximate gaze estimation, `solvePnP` head pose estimation, temporal state smoothing, time-weighted analytics, SQLite persistence, and automated CSV/PDF report generation across macOS, Linux, and Windows. Simultaneously, it establishes a clear, honest engineering blueprint for **Phase 2 (Major Project)**—where dataset-driven ML/DL training, multi-student classroom support, and WebRTC cloud streaming will complete the full final-semester system.
+This project successfully delivers both the **Phase 1 Minor Project MVP (`main`)** and the **Phase 2 Major Project Complete System (`major-2`)**: combining real-time 478-landmark tracking, low-light CLAHE enhancement, calibrated EAR & rolling 60s PERCLOS drowsiness tracking, calibrated iris gaze, Kalman-smoothed `solvePnP` head pose, a Note-Taking Grace Window, configurable alerts, non-blocking `@st.fragment` real-time graphs, Browser Camera Snapshot (`st.camera_input`), Multi-Model ML/MLP benchmarking without fabricated metrics, Multi-Student Classroom Overview with Instructor RBAC, SQLite persistence, individual & batch PDF/CSV reports, Docker packaging, and 17 verified automated tests.
 
 ---
 

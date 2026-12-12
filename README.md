@@ -71,5 +71,6 @@ pytest -v
 
 ## Academic Documentation (Minor & Major Project)
 
-- Full Project Report (Phase 1 Minor MVP + Phase 2 Major Roadmap): [`docs/project_report.md`](docs/project_report.md)
-- 14-Slide Presentation + 35 Viva Q&A (Minor & Major Defense): [`docs/presentation.md`](docs/presentation.md)
+- Full Project Report (Phase 1 Minor MVP + Phase 2 Major Complete): [`docs/project_report.md`](docs/project_report.md)
+- Presentation Notes + 35 Viva Q&A (Minor & Major Defense): [`docs/presentation.md`](docs/presentation.md)
+- 15-Slide PowerPoint Deck (Phase 2 Complete): [`docs/presentation.pptx`](docs/presentation.pptx)
