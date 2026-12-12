@@ -58,7 +58,7 @@ st.set_page_config(
 def _init_state() -> None:
     defaults = {
         "monitoring": False,
-        "dark_mode": True,
+        "dark_mode": False,
         "active_session_id": None,
         "session_start_mono": None,
         "live_records": [],
@@ -81,10 +81,48 @@ def _init_state() -> None:
         "last_exported_pdf": None,
         "last_exported_csv": None,
         "selected_user_id": 1,
+        "_last_db_log": 0.0,
+        "_live_step": 0,
+        "_webcam": None,
+        "_eye_detector": None,
+        "_gaze_tracker": None,
+        "_head_pose_estimator": None,
+        "_classifier": None,
+        "_calibrate_prev": False,
     }
     for key, val in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = val
+
+
+def _release_webcam() -> None:
+    """Release any open WebcamManager stored in session state."""
+    webcam = st.session_state.get("_webcam")
+    if webcam is not None:
+        try:
+            webcam.release()
+        except Exception:
+            pass
+        st.session_state._webcam = None
+
+
+def _ensure_live_processors(calibrate: bool = False) -> None:
+    """Ensure CV/analytics processors exist in session state for the active session."""
+    if st.session_state.get("_eye_detector") is None:
+        eye_detector = EyeDetector()
+        if calibrate:
+            eye_detector.start_calibration()
+        st.session_state._eye_detector = eye_detector
+    elif calibrate and not st.session_state.get("_calibrate_prev", False):
+        st.session_state._eye_detector.start_calibration()
+    st.session_state._calibrate_prev = calibrate
+
+    if st.session_state.get("_gaze_tracker") is None:
+        st.session_state._gaze_tracker = GazeTracker()
+    if st.session_state.get("_head_pose_estimator") is None:
+        st.session_state._head_pose_estimator = HeadPoseEstimator()
+    if st.session_state.get("_classifier") is None:
+        st.session_state._classifier = AttentionClassifier()
 
 
 @st.cache_resource
@@ -98,6 +136,7 @@ def get_face_detector() -> FaceDetector:
 
 
 def _finalize_active_session(db: DatabaseManager) -> None:
+    _release_webcam()
     sid = st.session_state.active_session_id
     if sid is not None:
         start_mono = st.session_state.session_start_mono
@@ -108,6 +147,7 @@ def _finalize_active_session(db: DatabaseManager) -> None:
 
 
 def _start_new_session(db: DatabaseManager, user_id: int) -> None:
+    _release_webcam()
     sid = db.create_session(user_id=user_id)
     st.session_state.active_session_id = sid
     st.session_state.session_start_mono = time.monotonic()
@@ -118,6 +158,13 @@ def _start_new_session(db: DatabaseManager, user_id: int) -> None:
     st.session_state.camera_error = None
     st.session_state.last_exported_pdf = None
     st.session_state.last_exported_csv = None
+    st.session_state._last_db_log = 0.0
+    st.session_state._live_step = 0
+    st.session_state._eye_detector = None
+    st.session_state._gaze_tracker = None
+    st.session_state._head_pose_estimator = None
+    st.session_state._classifier = None
+    _ensure_live_processors(calibrate=bool(st.session_state.get("auto_calibrate_ear", False)))
     st.session_state.monitoring = True
 
 
@@ -130,39 +177,56 @@ def _render_graphs_grid(
     metrics = compute_session_metrics(records, blink_count=blink_count)
     df = records_to_dataframe(records)
     blink_df = pd.DataFrame(blink_series)
+    theme_suffix = "dark" if dark_mode else "light"
 
     col1, col2 = st.columns(2)
     with col1:
         st.plotly_chart(
             plot_attention_vs_time(df, dark_mode=dark_mode),
-            width='stretch',
-            key=f"attn_chart_{len(records)}_{dark_mode}",
+            width="stretch",
+            key=f"attn_chart_{theme_suffix}",
+            alt="Estimated visual attention score over elapsed session time",
         )
     with col2:
         st.plotly_chart(
             plot_blink_frequency(blink_df, dark_mode=dark_mode),
-            width='stretch',
-            key=f"blink_chart_{len(records)}_{dark_mode}",
+            width="stretch",
+            key=f"blink_chart_{theme_suffix}",
+            alt="Blink rate per minute over elapsed session time",
         )
 
     col3, col4 = st.columns(2)
     with col3:
         st.plotly_chart(
             plot_head_position_distribution(metrics, dark_mode=dark_mode),
-            width='stretch',
-            key=f"head_chart_{len(records)}_{dark_mode}",
+            width="stretch",
+            key=f"head_chart_{theme_suffix}",
+            alt="Total seconds spent in each head orientation category",
         )
     with col4:
         st.plotly_chart(
             plot_looking_away_breakdown(metrics, dark_mode=dark_mode),
-            width='stretch',
-            key=f"away_chart_{len(records)}_{dark_mode}",
+            width="stretch",
+            key=f"away_chart_{theme_suffix}",
+            alt="Duration breakdown across visual attention states",
         )
 
     st.plotly_chart(
         plot_session_timeline(df, dark_mode=dark_mode),
-        width='stretch',
-        key=f"timeline_chart_{len(records)}_{dark_mode}",
+        width="stretch",
+        key=f"timeline_chart_{theme_suffix}",
+        alt="Timeline of estimated visual attention state transitions over elapsed seconds",
+    )
+
+
+@st.fragment(run_every=1.0)
+def _live_graphs_fragment(dark_mode: bool) -> None:
+    """Auto-refreshing fragment for real-time session graphs while monitoring is active."""
+    _render_graphs_grid(
+        st.session_state.live_records,
+        st.session_state.blink_series,
+        st.session_state.blink_count,
+        dark_mode=dark_mode,
     )
 
 
@@ -217,7 +281,298 @@ def _render_export_controls(db: DatabaseManager) -> None:
         )
 
 
+def _render_stopped_monitoring_view() -> None:
+    """Render static KPIs, status message, and last telemetry when monitoring is stopped."""
+    metrics = compute_session_metrics(
+        st.session_state.live_records, blink_count=st.session_state.blink_count
+    )
+    render_top_metric_cards(
+        session_duration_sec=metrics.total_session_sec,
+        face_status=st.session_state.last_face_status,
+        visual_attention_pct=metrics.visual_attention_pct,
+        blink_count=st.session_state.blink_count,
+        blink_rate_per_min=st.session_state.blink_rate,
+    )
+    vid_col, info_col = st.columns([1.6, 1.0])
+    with vid_col:
+        if st.session_state.camera_error:
+            st.error(f"Camera Error: {st.session_state.camera_error}")
+            st.warning(
+                "Tip: On macOS, grant Camera permission to Terminal / VS Code in System Settings -> Privacy & Security -> Camera, "
+                "or switch Video Source to **Simulated Demo Feed**."
+            )
+        else:
+            st.info(
+                "Monitoring is stopped. Click **Start Monitoring** to begin live webcam analysis "
+                "(or switch to **Simulated Demo Feed** if testing without camera permissions)."
+            )
+    with info_col:
+        render_metric_card("Current Estimated State", st.session_state.last_state, "Ready")
+        render_metric_card(
+            "Head Pose (Yaw / Pitch / Roll)",
+            f"{st.session_state.last_yaw:.1f}° / {st.session_state.last_pitch:.1f}° / {st.session_state.last_roll:.1f}°",
+            f"Direction: {st.session_state.last_head_dir}",
+        )
+        render_metric_card(
+            "Eye Aspect Ratio (EAR)",
+            f"{st.session_state.last_ear:.3f}",
+            f"State: {st.session_state.last_eye_state} (Thresh: {st.session_state.last_ear_thresh:.2f})",
+        )
+
+
+def _process_live_tick(db: DatabaseManager) -> None:
+    """Process one frame/step of live webcam or simulated demo telemetry."""
+    if not st.session_state.monitoring:
+        _render_stopped_monitoring_view()
+        return
+
+    _ensure_live_processors(calibrate=bool(st.session_state.get("auto_calibrate_ear", False)))
+    face_detector = get_face_detector()
+    eye_detector: EyeDetector = st.session_state._eye_detector
+    gaze_tracker: GazeTracker = st.session_state._gaze_tracker
+    head_pose_estimator: HeadPoseEstimator = st.session_state._head_pose_estimator
+    classifier: AttentionClassifier = st.session_state._classifier
+
+    now_mono = time.monotonic()
+    elapsed = now_mono - (st.session_state.session_start_mono or now_mono)
+    step = st.session_state._live_step
+
+    preview_rgb = None
+    frame_warning = None
+
+    if st.session_state.input_source == "Live Webcam":
+        webcam = st.session_state.get("_webcam")
+        if webcam is None:
+            webcam = WebcamManager(camera_index=CAMERA_INDEX)
+            ok, cam_msg = webcam.open()
+            if not ok:
+                st.session_state.camera_error = cam_msg
+                ts = utc_now_iso()
+                rec = {
+                    "timestamp": ts,
+                    "face_detected": False,
+                    "gaze_direction": "Unknown",
+                    "eye_state": "Unknown",
+                    "head_yaw": 0.0,
+                    "head_pitch": 0.0,
+                    "head_roll": 0.0,
+                    "predicted_state": STATE_CAMERA_UNAVAILABLE,
+                }
+                st.session_state.live_records.append(rec)
+                if st.session_state.active_session_id:
+                    db.log_attention_record(session_id=st.session_state.active_session_id, **rec)
+                _finalize_active_session(db)
+                st.rerun()
+                return
+            st.session_state._webcam = webcam
+
+        ok, frame, cam_status = webcam.read_frame(mirror=True)
+        if not ok or frame is None:
+            attn = classifier.update(
+                camera_available=False,
+                face_detected=False,
+                multiple_faces=False,
+                eye_state="Unknown",
+                gaze_direction="Unknown",
+                head_direction="Unknown",
+                head_pose_valid=False,
+            )
+            st.session_state.last_state = attn.smoothed_state
+            st.session_state.last_face_status = cam_status
+            if (now_mono - st.session_state._last_db_log) >= 0.25:
+                rec = {
+                    "timestamp": utc_now_iso(),
+                    "face_detected": False,
+                    "gaze_direction": "Unknown",
+                    "eye_state": "Unknown",
+                    "head_yaw": 0.0,
+                    "head_pitch": 0.0,
+                    "head_roll": 0.0,
+                    "predicted_state": attn.smoothed_state,
+                }
+                st.session_state.live_records.append(rec)
+                st.session_state.blink_series.append(
+                    {"elapsed_sec": round(elapsed, 1), "blink_rate_per_min": st.session_state.blink_rate}
+                )
+                if st.session_state.active_session_id:
+                    db.log_attention_record(session_id=st.session_state.active_session_id, **rec)
+                st.session_state._last_db_log = now_mono
+            frame_warning = f"Webcam disconnected/unavailable: {cam_status}"
+            face_status = cam_status
+            smoothed_state = attn.smoothed_state
+            note = attn.confidence_note
+            avg_ear = st.session_state.last_ear
+            ear_thresh = st.session_state.last_ear_thresh
+            eye_state = "Unknown"
+            blink_count = st.session_state.blink_count
+            blink_rate = st.session_state.blink_rate
+            gaze_dir = "Unknown"
+            yaw, pitch, roll = 0.0, 0.0, 0.0
+            head_dir = "Unknown"
+        else:
+            face_res = face_detector.detect(frame)
+            eye_res = eye_detector.update(face_res.landmarks_px, timestamp=now_mono)
+            gaze_res = gaze_tracker.estimate(
+                face_res.landmarks_px, eyes_closed=eye_res.is_closed
+            )
+            pose_res = head_pose_estimator.estimate(
+                face_res.landmarks_px, frame.shape[:2]
+            )
+            attn = classifier.update(
+                camera_available=True,
+                face_detected=face_res.face_detected,
+                multiple_faces=face_res.multiple_faces,
+                eye_state=eye_res.eye_state,
+                gaze_direction=gaze_res.direction,
+                head_direction=pose_res.direction,
+                head_pose_valid=pose_res.valid,
+            )
+
+            annotated = FaceDetector.draw_landmarks(frame, face_res)
+            annotated = HeadPoseEstimator.draw_axes(
+                annotated, face_res.landmarks_px, pose_res
+            )
+            cv2.putText(
+                annotated,
+                f"State: {attn.smoothed_state}",
+                (14, 30),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.75,
+                (16, 185, 129),
+                2,
+            )
+            preview_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+
+            face_detected = face_res.face_detected
+            face_status = face_res.status_text
+            eye_state = eye_res.eye_state
+            avg_ear = eye_res.avg_ear
+            ear_thresh = eye_res.ear_threshold
+            blink_count = eye_res.blink_count
+            blink_rate = eye_res.blink_rate_per_min
+            gaze_dir = gaze_res.direction
+            yaw, pitch, roll = pose_res.yaw, pose_res.pitch, pose_res.roll
+            head_dir = pose_res.direction
+            smoothed_state = attn.smoothed_state
+            note = attn.confidence_note
+    else:
+        # Simulated Demo Feed (only when explicitly chosen)
+        _release_webcam()
+        sim = generate_demo_telemetry(step, st.session_state.demo_scenario)
+        if sim["eye_state"] == "Blinking":
+            st.session_state.blink_count += 1
+        attn = classifier.update(
+            camera_available=True,
+            face_detected=sim["face_detected"],
+            multiple_faces=sim["multiple_faces"],
+            eye_state=sim["eye_state"],
+            gaze_direction=sim["gaze_direction"],
+            head_direction=sim["head_direction"],
+            head_pose_valid=sim["head_pose_valid"],
+        )
+        preview_bgr = render_demo_preview_frame(sim)
+        preview_rgb = cv2.cvtColor(preview_bgr, cv2.COLOR_BGR2RGB)
+        face_detected = sim["face_detected"]
+        face_status = "Face Detected (Demo)" if face_detected else "Face Not Detected"
+        eye_state = sim["eye_state"]
+        avg_ear = sim["avg_ear"]
+        ear_thresh = 0.21
+        blink_count = st.session_state.blink_count
+        blink_rate = round(blink_count / max(elapsed / 60.0, 1 / 60.0), 1)
+        gaze_dir = sim["gaze_direction"]
+        yaw, pitch, roll = sim["head_yaw"], sim["head_pitch"], sim["head_roll"]
+        head_dir = sim["head_direction"]
+        smoothed_state = attn.smoothed_state
+        note = attn.confidence_note
+
+    if frame_warning is None:
+        st.session_state.blink_count = blink_count
+        st.session_state.blink_rate = blink_rate
+        st.session_state.last_face_status = face_status
+        st.session_state.last_state = smoothed_state
+        st.session_state.last_ear = avg_ear
+        st.session_state.last_ear_thresh = ear_thresh
+        st.session_state.last_eye_state = eye_state
+        st.session_state.last_gaze = gaze_dir
+        st.session_state.last_yaw = yaw
+        st.session_state.last_pitch = pitch
+        st.session_state.last_roll = roll
+        st.session_state.last_head_dir = head_dir
+
+        if (now_mono - st.session_state._last_db_log) >= 0.25:
+            ts = utc_now_iso()
+            rec = {
+                "timestamp": ts,
+                "face_detected": face_detected,
+                "gaze_direction": gaze_dir,
+                "eye_state": eye_state,
+                "head_yaw": yaw,
+                "head_pitch": pitch,
+                "head_roll": roll,
+                "predicted_state": smoothed_state,
+            }
+            st.session_state.live_records.append(rec)
+            st.session_state.blink_series.append(
+                {"elapsed_sec": round(elapsed, 1), "blink_rate_per_min": blink_rate}
+            )
+            if st.session_state.active_session_id:
+                db.log_attention_record(session_id=st.session_state.active_session_id, **rec)
+            st.session_state._last_db_log = now_mono
+
+    st.session_state._live_step = step + 1
+
+    live_metrics = compute_session_metrics(
+        st.session_state.live_records, blink_count=blink_count
+    )
+    render_top_metric_cards(
+        session_duration_sec=elapsed,
+        face_status=face_status,
+        visual_attention_pct=live_metrics.visual_attention_pct,
+        blink_count=blink_count,
+        blink_rate_per_min=blink_rate,
+    )
+
+    vid_col, info_col = st.columns([1.6, 1.0])
+    with vid_col:
+        if frame_warning is not None:
+            st.warning(frame_warning)
+        elif preview_rgb is not None:
+            st.image(
+                preview_rgb,
+                channels="RGB",
+                width="stretch",
+                alt="Live video feed with facial landmark and head orientation overlay",
+            )
+    with info_col:
+        st.markdown("**Estimated Visual Attention State**")
+        render_status_pill(smoothed_state)
+        st.caption(note)
+        st.write("")
+        render_metric_card(
+            "Eye Aspect Ratio (EAR)",
+            f"{avg_ear:.3f}",
+            f"Eye: {eye_state} | Threshold: {ear_thresh:.2f}",
+        )
+        render_metric_card(
+            "Approximate Gaze",
+            gaze_dir,
+            "Iris ratio within eye contour",
+        )
+        render_metric_card(
+            "Head Pose (Yaw / Pitch / Roll)",
+            f"{yaw:.1f}° / {pitch:.1f}° / {roll:.1f}°",
+            f"Orientation: {head_dir}",
+        )
+
+
+@st.fragment(run_every=0.15)
+def _live_monitoring_fragment(db: DatabaseManager) -> None:
+    """Auto-refreshing fragment that captures frames and updates live telemetry."""
+    _process_live_tick(db)
+
+
 def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
+    del dark_mode  # Theme CSS is injected at page level; keep signature compatible
     st.markdown(
         '<div class="disclaimer-box"><strong>Scope Notice:</strong> Estimates observable visual attention indicators only (face presence, EAR/blinks, approximate gaze, head orientation). Does not claim to measure listening, comprehension, or learning. Raw webcam video is never saved.</div>',
         unsafe_allow_html=True,
@@ -230,7 +585,8 @@ def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
             "Start Monitoring",
             type="primary",
             disabled=st.session_state.monitoring,
-            width='stretch',
+            width="stretch",
+            key="start_monitoring_btn",
         ):
             _start_new_session(db, st.session_state.selected_user_id)
             st.rerun()
@@ -238,7 +594,8 @@ def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
         if st.button(
             "Stop Monitoring",
             disabled=not st.session_state.monitoring,
-            width='stretch',
+            width="stretch",
+            key="stop_monitoring_btn",
         ):
             _finalize_active_session(db)
             st.rerun()
@@ -248,278 +605,34 @@ def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
             ["Live Webcam", "Simulated Demo Feed"],
             index=0 if st.session_state.input_source == "Live Webcam" else 1,
             label_visibility="collapsed",
+            key="video_source_select",
         )
-        st.session_state.input_source = source
+        if source != st.session_state.input_source:
+            st.session_state.input_source = source
+            if source != "Live Webcam":
+                st.session_state.camera_error = None
+                _release_webcam()
     with ctrl_cols[3]:
-        calibrate_clicked = st.checkbox("Auto-Calibrate EAR (30 frames)", value=False)
+        calibrate_clicked = st.checkbox(
+            "Auto-Calibrate EAR (30 frames)",
+            value=False,
+            key="auto_calibrate_ear",
+        )
+        if st.session_state.monitoring:
+            _ensure_live_processors(calibrate=calibrate_clicked)
     with ctrl_cols[4]:
         if st.session_state.input_source == "Simulated Demo Feed":
             st.session_state.demo_scenario = st.selectbox(
                 "Demo Scenario",
                 ["Auto Cycle", "Screen-Oriented", "Looking Away", "Eyes Closed", "Face Not Detected"],
                 label_visibility="collapsed",
+                key="demo_scenario_select",
             )
 
-    metrics_placeholder = st.empty()
-    vid_col, info_col = st.columns([1.6, 1.0])
-    with vid_col:
-        video_slot = st.empty()
-    with info_col:
-        telemetry_slot = st.empty()
-
-    if not st.session_state.monitoring:
-        metrics = compute_session_metrics(
-            st.session_state.live_records, blink_count=st.session_state.blink_count
-        )
-        with metrics_placeholder.container():
-            render_top_metric_cards(
-                session_duration_sec=metrics.total_session_sec,
-                face_status=st.session_state.last_face_status,
-                visual_attention_pct=metrics.visual_attention_pct,
-                blink_count=st.session_state.blink_count,
-                blink_rate_per_min=st.session_state.blink_rate,
-            )
-        with video_slot.container():
-            st.info(
-                "Monitoring is stopped. Click **Start Monitoring** to begin live webcam analysis "
-                "(or switch to **Simulated Demo Feed** if testing without camera permissions)."
-            )
-        with telemetry_slot.container():
-            render_metric_card("Current Estimated State", st.session_state.last_state, "Ready")
-            render_metric_card(
-                "Head Pose (Yaw / Pitch / Roll)",
-                f"{st.session_state.last_yaw:.1f}° / {st.session_state.last_pitch:.1f}° / {st.session_state.last_roll:.1f}°",
-                f"Direction: {st.session_state.last_head_dir}",
-            )
-            render_metric_card(
-                "Eye Aspect Ratio (EAR)",
-                f"{st.session_state.last_ear:.3f}",
-                f"State: {st.session_state.last_eye_state} (Thresh: {st.session_state.last_ear_thresh:.2f})",
-            )
-        return
-
-    # Active Monitoring Loop
-    face_detector = get_face_detector()
-    eye_detector = EyeDetector()
-    if calibrate_clicked:
-        eye_detector.start_calibration()
-    gaze_tracker = GazeTracker()
-    head_pose_estimator = HeadPoseEstimator()
-    classifier = AttentionClassifier()
-
-    webcam = None
-    if st.session_state.input_source == "Live Webcam":
-        webcam = WebcamManager(camera_index=CAMERA_INDEX)
-        ok, cam_msg = webcam.open()
-        if not ok:
-            st.session_state.camera_error = cam_msg
-            ts = utc_now_iso()
-            rec = {
-                "timestamp": ts,
-                "face_detected": False,
-                "gaze_direction": "Unknown",
-                "eye_state": "Unknown",
-                "head_yaw": 0.0,
-                "head_pitch": 0.0,
-                "head_roll": 0.0,
-                "predicted_state": STATE_CAMERA_UNAVAILABLE,
-            }
-            st.session_state.live_records.append(rec)
-            if st.session_state.active_session_id:
-                db.log_attention_record(session_id=st.session_state.active_session_id, **rec)
-            st.error(f"Camera Error: {cam_msg}")
-            st.warning(
-                "Tip: On macOS, grant Camera permission to Terminal / VS Code in System Settings -> Privacy & Security -> Camera, "
-                "or switch Video Source to **Simulated Demo Feed**."
-            )
-            _finalize_active_session(db)
-            return
-
-    last_db_log = 0.0
-    step = len(st.session_state.live_records)
-    try:
-        while st.session_state.monitoring:
-            now_mono = time.monotonic()
-            elapsed = now_mono - (st.session_state.session_start_mono or now_mono)
-
-            if st.session_state.input_source == "Live Webcam" and webcam is not None:
-                ok, frame, cam_status = webcam.read_frame(mirror=True)
-                if not ok or frame is None:
-                    attn = classifier.update(
-                        camera_available=False,
-                        face_detected=False,
-                        multiple_faces=False,
-                        eye_state="Unknown",
-                        gaze_direction="Unknown",
-                        head_direction="Unknown",
-                        head_pose_valid=False,
-                    )
-                    st.session_state.last_state = attn.smoothed_state
-                    st.session_state.last_face_status = cam_status
-                    rec = {
-                        "timestamp": utc_now_iso(),
-                        "face_detected": False,
-                        "gaze_direction": "Unknown",
-                        "eye_state": "Unknown",
-                        "head_yaw": 0.0,
-                        "head_pitch": 0.0,
-                        "head_roll": 0.0,
-                        "predicted_state": attn.smoothed_state,
-                    }
-                    st.session_state.live_records.append(rec)
-                    if st.session_state.active_session_id:
-                        db.log_attention_record(session_id=st.session_state.active_session_id, **rec)
-                    video_slot.warning(f"Webcam disconnected/unavailable: {cam_status}")
-                    time.sleep(0.4)
-                    continue
-
-                face_res = face_detector.detect(frame)
-                eye_res = eye_detector.update(face_res.landmarks_px, timestamp=now_mono)
-                gaze_res = gaze_tracker.estimate(
-                    face_res.landmarks_px, eyes_closed=eye_res.is_closed
-                )
-                pose_res = head_pose_estimator.estimate(
-                    face_res.landmarks_px, frame.shape[:2]
-                )
-                attn = classifier.update(
-                    camera_available=True,
-                    face_detected=face_res.face_detected,
-                    multiple_faces=face_res.multiple_faces,
-                    eye_state=eye_res.eye_state,
-                    gaze_direction=gaze_res.direction,
-                    head_direction=pose_res.direction,
-                    head_pose_valid=pose_res.valid,
-                )
-
-                annotated = FaceDetector.draw_landmarks(frame, face_res)
-                annotated = HeadPoseEstimator.draw_axes(
-                    annotated, face_res.landmarks_px, pose_res
-                )
-                cv2.putText(
-                    annotated,
-                    f"State: {attn.smoothed_state}",
-                    (14, 30),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.75,
-                    (16, 185, 129),
-                    2,
-                )
-                preview_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
-
-                face_detected = face_res.face_detected
-                face_status = face_res.status_text
-                eye_state = eye_res.eye_state
-                avg_ear = eye_res.avg_ear
-                ear_thresh = eye_res.ear_threshold
-                blink_count = eye_res.blink_count
-                blink_rate = eye_res.blink_rate_per_min
-                gaze_dir = gaze_res.direction
-                yaw, pitch, roll = pose_res.yaw, pose_res.pitch, pose_res.roll
-                head_dir = pose_res.direction
-                smoothed_state = attn.smoothed_state
-                note = attn.confidence_note
-            else:
-                # Simulated Demo Feed (only when explicitly chosen)
-                sim = generate_demo_telemetry(step, st.session_state.demo_scenario)
-                if sim["eye_state"] == "Blinking":
-                    st.session_state.blink_count += 1
-                attn = classifier.update(
-                    camera_available=True,
-                    face_detected=sim["face_detected"],
-                    multiple_faces=sim["multiple_faces"],
-                    eye_state=sim["eye_state"],
-                    gaze_direction=sim["gaze_direction"],
-                    head_direction=sim["head_direction"],
-                    head_pose_valid=sim["head_pose_valid"],
-                )
-                preview_bgr = render_demo_preview_frame(sim)
-                preview_rgb = cv2.cvtColor(preview_bgr, cv2.COLOR_BGR2RGB)
-                face_detected = sim["face_detected"]
-                face_status = "Face Detected (Demo)" if face_detected else "Face Not Detected"
-                eye_state = sim["eye_state"]
-                avg_ear = sim["avg_ear"]
-                ear_thresh = 0.21
-                blink_count = st.session_state.blink_count
-                blink_rate = round(blink_count / max(elapsed / 60.0, 1 / 60.0), 1)
-                gaze_dir = sim["gaze_direction"]
-                yaw, pitch, roll = sim["head_yaw"], sim["head_pitch"], sim["head_roll"]
-                head_dir = sim["head_direction"]
-                smoothed_state = attn.smoothed_state
-                note = attn.confidence_note
-
-            # Update session state metrics
-            st.session_state.blink_count = blink_count
-            st.session_state.blink_rate = blink_rate
-            st.session_state.last_face_status = face_status
-            st.session_state.last_state = smoothed_state
-            st.session_state.last_ear = avg_ear
-            st.session_state.last_ear_thresh = ear_thresh
-            st.session_state.last_eye_state = eye_state
-            st.session_state.last_gaze = gaze_dir
-            st.session_state.last_yaw = yaw
-            st.session_state.last_pitch = pitch
-            st.session_state.last_roll = roll
-            st.session_state.last_head_dir = head_dir
-
-            if (now_mono - last_db_log) >= 0.25:
-                ts = utc_now_iso()
-                rec = {
-                    "timestamp": ts,
-                    "face_detected": face_detected,
-                    "gaze_direction": gaze_dir,
-                    "eye_state": eye_state,
-                    "head_yaw": yaw,
-                    "head_pitch": pitch,
-                    "head_roll": roll,
-                    "predicted_state": smoothed_state,
-                }
-                st.session_state.live_records.append(rec)
-                st.session_state.blink_series.append(
-                    {"elapsed_sec": round(elapsed, 1), "blink_rate_per_min": blink_rate}
-                )
-                if st.session_state.active_session_id:
-                    db.log_attention_record(session_id=st.session_state.active_session_id, **rec)
-                last_db_log = now_mono
-
-            live_metrics = compute_session_metrics(
-                st.session_state.live_records, blink_count=blink_count
-            )
-            with metrics_placeholder.container():
-                render_top_metric_cards(
-                    session_duration_sec=elapsed,
-                    face_status=face_status,
-                    visual_attention_pct=live_metrics.visual_attention_pct,
-                    blink_count=blink_count,
-                    blink_rate_per_min=blink_rate,
-                )
-
-            video_slot.image(preview_rgb, channels="RGB", width='stretch')
-            with telemetry_slot.container():
-                st.markdown("**Estimated Visual Attention State**")
-                render_status_pill(smoothed_state)
-                st.caption(note)
-                st.write("")
-                render_metric_card(
-                    "Eye Aspect Ratio (EAR)",
-                    f"{avg_ear:.3f}",
-                    f"Eye: {eye_state} | Threshold: {ear_thresh:.2f}",
-                )
-                render_metric_card(
-                    "Approximate Gaze",
-                    gaze_dir,
-                    "Iris ratio within eye contour",
-                )
-                render_metric_card(
-                    "Head Pose (Yaw / Pitch / Roll)",
-                    f"{yaw:.1f}° / {pitch:.1f}° / {roll:.1f}°",
-                    f"Orientation: {head_dir}",
-                )
-
-            step += 1
-            time.sleep(0.12 if st.session_state.input_source == "Simulated Demo Feed" else 0.04)
-    finally:
-        if webcam is not None:
-            webcam.release()
+    if st.session_state.monitoring:
+        _live_monitoring_fragment(db)
+    else:
+        _render_stopped_monitoring_view()
 
 
 def _render_session_history(db: DatabaseManager, dark_mode: bool) -> None:
@@ -530,7 +643,12 @@ def _render_session_history(db: DatabaseManager, dark_mode: bool) -> None:
         return
 
     df_sess = pd.DataFrame(sessions)
-    st.dataframe(df_sess, width='stretch', hide_index=True)
+    st.dataframe(
+        df_sess,
+        width="stretch",
+        hide_index=True,
+        alt="Recorded monitoring sessions summary table",
+    )
 
     session_ids = [s["id"] for s in sessions]
     selected_id = st.selectbox("Inspect Session ID", session_ids)
@@ -604,7 +722,11 @@ def _render_model_information() -> None:
             render_metric_card("F1-Score", f"{status.f1_score:.3f}")
         cm_img = MODELS_DIR / "confusion_matrix.png"
         if cm_img.exists():
-            st.image(str(cm_img), caption="Evaluated Test-Set Confusion Matrix")
+            st.image(
+                str(cm_img),
+                caption="Evaluated Test-Set Confusion Matrix",
+                alt="Evaluated Random Forest confusion matrix on the test set",
+            )
     else:
         st.info(
             "Currently running the **Rule-Based Visual Attention Prototype** (EAR + Iris Ratio Gaze + solvePnP Head Pose + Temporal Smoothing). "
@@ -692,18 +814,24 @@ def main() -> None:
     dark_mode = st.session_state.dark_mode
     inject_theme_css(dark_mode=dark_mode)
 
+    if page not in ("Dashboard", "Live Monitoring"):
+        _release_webcam()
+
     st.title("AI Student Attention Monitoring System")
 
     if page == "Dashboard":
         _run_live_monitoring_section(db, dark_mode=dark_mode)
         st.divider()
         st.subheader("Real-Time Session Graphs")
-        _render_graphs_grid(
-            st.session_state.live_records,
-            st.session_state.blink_series,
-            st.session_state.blink_count,
-            dark_mode=dark_mode,
-        )
+        if st.session_state.monitoring:
+            _live_graphs_fragment(dark_mode=dark_mode)
+        else:
+            _render_graphs_grid(
+                st.session_state.live_records,
+                st.session_state.blink_series,
+                st.session_state.blink_count,
+                dark_mode=dark_mode,
+            )
         st.divider()
         _render_export_controls(db)
 

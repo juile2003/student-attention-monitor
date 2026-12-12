@@ -35,7 +35,7 @@ def plot_attention_vs_time(df: pd.DataFrame, dark_mode: bool = True) -> go.Figur
     valid_df = df.dropna(subset=["attention_score"])
     if valid_df.empty:
         fig.add_annotation(text="No valid observation data yet", showarrow=False)
-        return _apply_plotly_theme(fig, "Attention Score vs Time", dark_mode)
+        return _apply_plotly_theme(fig, "1. Estimated Visual Attention vs Time", dark_mode)
 
     fig.add_trace(
         go.Scatter(
@@ -72,9 +72,10 @@ def plot_blink_frequency(
         go.Scatter(
             x=blink_series["elapsed_sec"],
             y=blink_series["blink_rate_per_min"],
-            mode="lines",
+            mode="lines+markers",
             name="Blinks / min",
             line=dict(color="#3B82F6", width=2.5),
+            marker=dict(size=5, color="#3B82F6"),
             fill="tozeroy",
             fillcolor="rgba(59, 130, 246, 0.15)",
         )
@@ -91,12 +92,14 @@ def plot_head_position_distribution(
     dist = metrics.head_distribution or {"Forward": 0.0}
     labels = list(dist.keys())
     values = list(dist.values())
+    palette = ["#10B981", "#F59E0B", "#F59E0B", "#3B82F6", "#EF4444", "#8B5CF6"]
+    colors = [palette[i % len(palette)] for i in range(len(labels))]
     fig = go.Figure(
         data=[
             go.Bar(
                 x=labels,
                 y=values,
-                marker_color=["#10B981", "#F59E0B", "#F59E0B", "#3B82F6", "#EF4444", "#8B5CF6"],
+                marker_color=colors,
                 text=[f"{v:.1f}s" for v in values],
                 textposition="auto",
             )
