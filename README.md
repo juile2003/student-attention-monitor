@@ -21,44 +21,45 @@
 
 ---
 
-## Quick Start (macOS / Linux / Windows)
+## Quick Start (macOS / Linux / Windows — One-Command `uv` Setup & Run)
 
-Cross-platform setup and launch scripts are included at the project root:
+Each OS launcher automatically installs **`uv`** if missing, installs **Python 3.12** via `uv`, creates/repairs `.venv`, syncs [uv.lock](uv.lock), verifies the MediaPipe model & imports, and launches the Streamlit dashboard (`http://localhost:8501`):
 
 ### macOS & Linux (Bash)
 ```bash
 chmod +x setup.sh run.sh
-./setup.sh --test   # Create .venv, install dependencies, verify model & run tests
-./run.sh            # Launch Streamlit dashboard (http://localhost:8501)
+./run.sh            # Auto-install uv/Python 3.12 if missing, sync .venv & launch dashboard
 ```
 
-### Windows (Batch / CMD)
+### Windows (Batch / CMD / PowerShell)
 ```bat
-setup.bat --test    :: Create .venv, install dependencies, verify model & run tests
-run.bat             :: Launch Streamlit dashboard (http://localhost:8501)
+run.bat             :: Auto-install uv/Python 3.12 if missing, sync .venv & launch dashboard
 ```
 
-> **Optional flags:** Both `run.sh` and `run.bat` accept `--test`, `--port 8501`, and `--headless`.
+> **Optional flags:** Both `run.sh` and `run.bat` accept `--test` (run pytest instead of launching), `--fix` (force recreate `.venv` and resync), `--port 8501`, and `--headless`. You can also run `./setup.sh --test` or `setup.bat --test` to set up and verify without launching the server.
 
 ---
 
-## Manual Setup & Installation (macOS / Linux / Windows)
+## Manual `uv` Setup (macOS / Linux / Windows)
 
 ```bash
+# Install uv (skip if already installed)
+# macOS/Linux: curl -LsSf https://astral.sh/uv/install.sh | sh
+# Windows PS:  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
 cd student-attention-monitor
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+uv python install 3.12
+uv sync --frozen
+uv run pytest -v
+uv run streamlit run app.py
 ```
 
-> **Note:** On Apple Silicon Macs, Python 3.11 or 3.12 is recommended for `mediapipe` compatibility. If `models/saved_model/face_landmarker.task` is absent, it is downloaded automatically on first run (already included in this workspace).
+> **Note:** On Apple Silicon Macs, Python 3.12 is pinned via `.python-version` for `mediapipe` compatibility. On minimal Linux systems, install `libgl1` and `libglib2.0-0` if OpenCV reports missing shared libraries. If `models/saved_model/face_landmarker.task` is absent, it is downloaded automatically on first run (already included in this workspace).
 
 ## Run the Dashboard
 
 ```bash
-source .venv/bin/activate
-streamlit run app.py
+uv run streamlit run app.py
 ```
 
 If macOS denies webcam access inside an IDE terminal, grant Camera permission to your terminal app under **System Settings → Privacy & Security → Camera**, or select **Simulated Demo Feed** in the dashboard to test all analytics, charts, SQLite logging, and PDF/CSV exports immediately.
@@ -66,8 +67,7 @@ If macOS denies webcam access inside an IDE terminal, grant Camera permission to
 ## Run Unit Tests
 
 ```bash
-source .venv/bin/activate
-pytest -v
+uv run pytest -v
 ```
 
 ## Academic Documentation (Minor & Major Project)
