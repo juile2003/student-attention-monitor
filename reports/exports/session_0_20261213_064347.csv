@@ -1,0 +1,90 @@
+timestamp,face_detected,gaze_direction,eye_state,head_yaw,head_pitch,head_roll,predicted_state,elapsed_sec,attention_score
+2026-12-13T06:43:15.190+00:00,True,Looking Up,Blinking,-5.56,-5.63,2.74,Looking Away,0.0,15.0
+2026-12-13T06:43:15.461+00:00,True,Unknown,Closed,-3.41,-3.31,0.02,Looking Away,0.27,15.0
+2026-12-13T06:43:15.749+00:00,True,Looking Center,Open,-2.61,5.18,0.15,Screen-Oriented,0.56,100.0
+2026-12-13T06:43:16.049+00:00,True,Looking Center,Open,-1.3,15.55,1.66,Screen-Oriented,0.86,100.0
+2026-12-13T06:43:16.414+00:00,True,Looking Center,Open,-0.2,21.74,2.63,Screen-Oriented,1.22,100.0
+2026-12-13T06:43:16.822+00:00,True,Looking Center,Open,7.62,24.55,5.2,Looking Away,1.63,15.0
+2026-12-13T06:43:17.121+00:00,True,Looking Center,Open,14.43,23.49,7.53,Looking Away,1.93,15.0
+2026-12-13T06:43:17.449+00:00,True,Looking Center,Open,17.87,23.81,8.69,Looking Away,2.26,15.0
+2026-12-13T06:43:17.721+00:00,True,Looking Center,Open,16.72,25.47,8.44,Looking Away,2.53,15.0
+2026-12-13T06:43:18.020+00:00,True,Looking Center,Open,12.59,28.3,7.65,Looking Away,2.83,15.0
+2026-12-13T06:43:18.347+00:00,True,Looking Center,Open,9.72,29.34,7.0,Looking Away,3.16,15.0
+2026-12-13T06:43:18.751+00:00,True,Looking Center,Open,9.57,29.7,7.63,Looking Away,3.56,15.0
+2026-12-13T06:43:19.051+00:00,True,Looking Center,Open,10.24,31.25,7.33,Looking Away,3.86,15.0
+2026-12-13T06:43:19.412+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Looking Away,4.22,15.0
+2026-12-13T06:43:19.820+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Looking Away,4.63,15.0
+2026-12-13T06:43:20.107+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,4.92,0.0
+2026-12-13T06:43:20.448+00:00,True,Looking Up,Open,-3.34,34.28,4.47,Face Not Detected,5.26,0.0
+2026-12-13T06:43:20.718+00:00,True,Looking Up,Open,-17.48,33.65,-0.52,Face Not Detected,5.53,0.0
+2026-12-13T06:43:21.015+00:00,True,Looking Center,Open,-17.9,37.83,-1.45,Looking Away,5.83,15.0
+2026-12-13T06:43:21.383+00:00,True,Looking Center,Open,-9.8,35.88,-0.69,Looking Away,6.19,15.0
+2026-12-13T06:43:21.749+00:00,True,Looking Center,Open,10.0,27.24,8.04,Looking Away,6.56,15.0
+2026-12-13T06:43:22.049+00:00,True,Looking Center,Open,18.29,23.75,12.83,Looking Away,6.86,15.0
+2026-12-13T06:43:22.413+00:00,True,Looking Center,Open,16.68,25.37,12.16,Looking Away,7.22,15.0
+2026-12-13T06:43:22.819+00:00,True,Looking Center,Open,5.73,29.83,8.39,Looking Away,7.63,15.0
+2026-12-13T06:43:23.118+00:00,True,Looking Center,Open,-5.04,30.5,5.33,Looking Away,7.93,15.0
+2026-12-13T06:43:23.446+00:00,True,Looking Center,Blinking,-10.58,31.76,2.51,Looking Away,8.26,15.0
+2026-12-13T06:43:23.717+00:00,True,Looking Center,Open,-8.59,32.38,1.34,Looking Away,8.53,15.0
+2026-12-13T06:43:24.018+00:00,True,Looking Center,Open,1.25,32.25,3.05,Looking Away,8.83,15.0
+2026-12-13T06:43:24.344+00:00,True,Looking Center,Open,9.22,31.66,5.46,Looking Away,9.15,15.0
+2026-12-13T06:43:24.747+00:00,True,Looking Center,Open,9.13,32.47,6.63,Looking Away,9.56,15.0
+2026-12-13T06:43:25.046+00:00,True,Looking Center,Open,1.55,32.75,5.0,Looking Away,9.86,15.0
+2026-12-13T06:43:25.413+00:00,True,Looking Center,Open,-11.19,30.49,2.04,Looking Away,10.22,15.0
+2026-12-13T06:43:25.647+00:00,True,Looking Center,Open,-20.34,27.7,-0.71,Looking Away,10.46,15.0
+2026-12-13T06:43:25.946+00:00,True,Looking Center,Open,-23.07,26.81,-0.83,Looking Away,10.76,15.0
+2026-12-13T06:43:26.247+00:00,True,Looking Center,Open,-18.84,26.91,0.13,Looking Away,11.06,15.0
+2026-12-13T06:43:26.542+00:00,True,Looking Center,Open,-11.21,22.72,0.76,Looking Away,11.35,15.0
+2026-12-13T06:43:26.845+00:00,True,Looking Center,Open,-4.8,24.64,3.45,Looking Away,11.65,15.0
+2026-12-13T06:43:27.147+00:00,True,Looking Center,Open,-0.92,25.93,5.35,Looking Away,11.96,15.0
+2026-12-13T06:43:27.479+00:00,True,Looking Center,Open,1.44,26.58,6.18,Looking Away,12.29,15.0
+2026-12-13T06:43:27.746+00:00,True,Looking Center,Open,1.31,27.58,5.23,Looking Away,12.56,15.0
+2026-12-13T06:43:28.044+00:00,True,Looking Center,Open,-5.55,27.19,2.25,Looking Away,12.85,15.0
+2026-12-13T06:43:28.410+00:00,True,Looking Center,Open,-11.61,25.31,-0.44,Looking Away,13.22,15.0
+2026-12-13T06:43:28.816+00:00,True,Looking Center,Open,-7.95,21.6,1.07,Looking Away,13.63,15.0
+2026-12-13T06:43:29.115+00:00,True,Looking Center,Open,1.31,22.97,5.12,Looking Away,13.92,15.0
+2026-12-13T06:43:29.443+00:00,True,Looking Center,Open,12.54,18.5,12.71,Looking Away,14.25,15.0
+2026-12-13T06:43:29.715+00:00,True,Looking Up,Open,13.23,8.84,4.98,Looking Away,14.52,15.0
+2026-12-13T06:43:30.016+00:00,True,Looking Center,Open,17.87,8.64,12.79,Looking Away,14.83,15.0
+2026-12-13T06:43:30.378+00:00,True,Looking Center,Open,9.59,0.25,-2.08,Looking Away,15.19,15.0
+2026-12-13T06:43:30.752+00:00,True,Looking Center,Open,1.63,-5.3,-11.14,Screen-Oriented,15.56,100.0
+2026-12-13T06:43:31.044+00:00,True,Looking Center,Blinking,-8.26,3.72,-6.89,Screen-Oriented,15.85,100.0
+2026-12-13T06:43:31.402+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Screen-Oriented,16.21,100.0
+2026-12-13T06:43:31.635+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Screen-Oriented,16.44,100.0
+2026-12-13T06:43:31.935+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,16.74,0.0
+2026-12-13T06:43:32.234+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,17.04,0.0
+2026-12-13T06:43:32.532+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,17.34,0.0
+2026-12-13T06:43:32.834+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,17.64,0.0
+2026-12-13T06:43:33.134+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,17.94,0.0
+2026-12-13T06:43:33.432+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,18.24,0.0
+2026-12-13T06:43:33.734+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,18.54,0.0
+2026-12-13T06:43:34.036+00:00,False,Unknown,Unknown,0.0,0.0,0.0,Face Not Detected,18.85,0.0
+2026-12-13T06:43:34.373+00:00,True,Looking Center,Open,-12.51,8.13,2.47,Face Not Detected,19.18,0.0
+2026-12-13T06:43:34.644+00:00,True,Looking Center,Open,-22.32,18.28,-3.37,Face Not Detected,19.45,0.0
+2026-12-13T06:43:34.943+00:00,True,Looking Center,Open,-18.81,22.52,-2.04,Looking Away,19.75,15.0
+2026-12-13T06:43:35.243+00:00,True,Looking Center,Open,-11.75,17.45,-2.63,Looking Away,20.05,15.0
+2026-12-13T06:43:35.540+00:00,True,Looking Center,Open,-3.08,20.97,3.44,Looking Away,20.35,15.0
+2026-12-13T06:43:35.844+00:00,True,Looking Center,Open,4.94,22.2,8.13,Looking Away,20.65,15.0
+2026-12-13T06:43:36.144+00:00,True,Looking Center,Open,8.18,14.72,2.53,Looking Away,20.95,15.0
+2026-12-13T06:43:36.472+00:00,True,Looking Center,Open,6.0,3.63,-6.37,Looking Away,21.28,15.0
+2026-12-13T06:43:36.743+00:00,True,Looking Center,Open,3.97,-5.12,-10.74,Screen-Oriented,21.55,100.0
+2026-12-13T06:43:37.044+00:00,True,Looking Center,Open,3.01,-11.04,-12.67,Screen-Oriented,21.85,100.0
+2026-12-13T06:43:37.407+00:00,True,Looking Center,Open,2.64,-13.34,-13.4,Screen-Oriented,22.22,100.0
+2026-12-13T06:43:37.642+00:00,True,Looking Center,Open,2.37,-14.56,-13.83,Screen-Oriented,22.45,100.0
+2026-12-13T06:43:37.943+00:00,True,Looking Center,Open,2.55,-15.63,-14.21,Screen-Oriented,22.75,100.0
+2026-12-13T06:43:38.242+00:00,True,Looking Center,Open,2.25,-15.19,-14.41,Screen-Oriented,23.05,100.0
+2026-12-13T06:43:38.574+00:00,True,Looking Center,Open,1.82,-14.63,-14.24,Screen-Oriented,23.38,100.0
+2026-12-13T06:43:38.842+00:00,True,Looking Center,Open,1.57,-14.48,-13.87,Screen-Oriented,23.65,100.0
+2026-12-13T06:43:39.141+00:00,True,Looking Center,Open,1.28,-13.75,-13.71,Screen-Oriented,23.95,100.0
+2026-12-13T06:43:39.470+00:00,True,Looking Center,Open,0.96,-13.05,-13.57,Screen-Oriented,24.28,100.0
+2026-12-13T06:43:39.738+00:00,True,Looking Center,Open,0.96,-12.49,-13.37,Screen-Oriented,24.55,100.0
+2026-12-13T06:43:40.043+00:00,True,Looking Center,Blinking,0.5,-12.59,-13.31,Screen-Oriented,24.85,100.0
+2026-12-13T06:43:40.405+00:00,True,Looking Center,Open,0.59,-12.47,-13.32,Screen-Oriented,25.21,100.0
+2026-12-13T06:43:40.808+00:00,True,Looking Center,Open,0.84,-12.57,-13.25,Screen-Oriented,25.62,100.0
+2026-12-13T06:43:41.108+00:00,True,Looking Center,Open,0.99,-12.66,-13.25,Screen-Oriented,25.92,100.0
+2026-12-13T06:43:41.439+00:00,True,Looking Center,Open,0.22,-12.31,-13.22,Screen-Oriented,26.25,100.0
+2026-12-13T06:43:41.709+00:00,True,Looking Center,Blinking,0.4,-12.38,-13.47,Screen-Oriented,26.52,100.0
+2026-12-13T06:43:42.010+00:00,True,Looking Center,Open,0.32,-12.88,-13.67,Screen-Oriented,26.82,100.0
+2026-12-13T06:43:42.372+00:00,True,Looking Center,Open,0.02,-12.67,-13.42,Screen-Oriented,27.18,100.0
+2026-12-13T06:43:42.738+00:00,True,Looking Center,Open,-0.25,-13.11,-13.02,Screen-Oriented,27.55,100.0
+2026-12-13T06:43:43.040+00:00,True,Looking Center,Open,-0.24,-13.51,-13.12,Screen-Oriented,27.85,100.0

@@ -199,6 +199,33 @@ def records_to_dataframe(records: List[Dict[str, Any]]) -> pd.DataFrame:
     return df
 
 
+def derive_blink_stats_from_records(
+    records: List[Dict[str, Any]],
+) -> tuple[int, List[Dict[str, float]]]:
+    """Derive blink count and cumulative blink-rate series from persisted telemetry records."""
+    if not records:
+        return 0, []
+
+    parsed = [_parse_iso_ts(r.get("timestamp")) for r in records]
+    t0 = next((t for t in parsed if t is not None), 0.0)
+
+    blink_count = 0
+    prev_eye_state: Optional[str] = None
+    blink_series: List[Dict[str, float]] = []
+
+    for idx, rec in enumerate(records):
+        ts = parsed[idx]
+        elapsed = round((ts - t0) if ts is not None else idx * 0.2, 2)
+        eye_state = str(rec.get("eye_state", "Unknown"))
+        if eye_state == "Blinking" and prev_eye_state != "Blinking":
+            blink_count += 1
+        prev_eye_state = eye_state
+        rate = round(blink_count / max(elapsed / 60.0, 1.0 / 60.0), 1)
+        blink_series.append({"elapsed_sec": elapsed, "blink_rate_per_min": rate})
+
+    return blink_count, blink_series
+
+
 def compute_classroom_summary(
     sessions_with_records: List[Dict[str, Any]],
 ) -> Dict[str, Any]:

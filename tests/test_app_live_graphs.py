@@ -57,7 +57,9 @@ def test_dashboard_live_monitoring_renders_realtime_graphs(tmp_path: Path):
     test_db = DatabaseManager(db_path=tmp_path / "app_test.db")
 
     app_path = Path(__file__).resolve().parent.parent / "app.py"
-    with patch("database.db.DatabaseManager", return_value=test_db):
+    with patch("database.db.DatabaseManager", return_value=test_db), patch(
+        "reports.report_generator.REPORTS_DIR", tmp_path / "exports"
+    ):
         at = AppTest.from_file(app_path, default_timeout=15).run()
         assert not at.exception
         assert at.session_state["dark_mode"] is False
@@ -97,6 +99,33 @@ def test_dashboard_live_monitoring_renders_realtime_graphs(tmp_path: Path):
         at.button(key="stop_monitoring_btn").click().run()
         assert not at.exception
         assert at.session_state["monitoring"] is False
+        assert len(at.get("plotly_chart")) == 5
+
+        # Exporting PDF after Stop Monitoring must keep the real session ID (not session_0)
+        at.button(key="export_pdf_btn").click().run()
+        assert not at.exception
+        exported_pdf = Path(at.session_state["last_exported_pdf"])
+        assert exported_pdf.exists()
+        assert not exported_pdf.name.startswith("session_0_")
+        assert len(test_db.list_reports()) == 1
+
+        # Session History must render dataframe, all 5 graphs (including Blink Frequency), and PDF export
+        at.radio(key="nav_page").set_value("Session History").run()
+        assert not at.exception
+        assert len(at.dataframe) >= 1
+        hist_charts = at.get("plotly_chart")
+        assert len(hist_charts) == 5
+        hist_blink_spec = json.loads(hist_charts[1].proto.spec)
+        assert len(hist_blink_spec["data"]) >= 1
+        assert len(hist_blink_spec["data"][0]["x"]) >= 1
+
+        at.button(key="history_pdf_btn").click().run()
+        assert not at.exception
+        assert Path(at.session_state["last_history_pdf"]).exists()
+
+        # Analytics page must also render all 5 graphs with blink series
+        at.radio(key="nav_page").set_value("Analytics").run()
+        assert not at.exception
         assert len(at.get("plotly_chart")) == 5
 
     st.cache_resource.clear()

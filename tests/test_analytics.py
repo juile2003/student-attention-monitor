@@ -149,5 +149,63 @@ def test_sqlite_and_report_export(tmp_path: Path):
     pdf_path = export_session_pdf(session_info, records, blink_count=1, output_dir=tmp_path / "reports", db=db)
     assert csv_path.exists()
     assert pdf_path.exists()
-    assert pdf_path.stat().st_size > 1000
+    assert pdf_path.stat().st_size > 5000
     assert len(db.list_reports(sid)) == 2
+
+
+def test_derive_blink_stats_and_full_5_graph_pdf_chart(tmp_path: Path):
+    from analytics.graph import save_report_charts
+    from analytics.metrics import derive_blink_stats_from_records, records_to_dataframe
+
+    records = [
+        {
+            "timestamp": "2026-12-13T10:00:00.000+00:00",
+            "face_detected": True,
+            "gaze_direction": "Looking Center",
+            "eye_state": "Open",
+            "head_yaw": 1.0,
+            "head_pitch": 0.0,
+            "head_roll": 0.0,
+            "predicted_state": STATE_SCREEN_ORIENTED,
+        },
+        {
+            "timestamp": "2026-12-13T10:00:01.000+00:00",
+            "face_detected": True,
+            "gaze_direction": "Looking Center",
+            "eye_state": "Blinking",
+            "head_yaw": 0.5,
+            "head_pitch": 0.0,
+            "head_roll": 0.0,
+            "predicted_state": STATE_SCREEN_ORIENTED,
+        },
+        {
+            "timestamp": "2026-12-13T10:00:02.000+00:00",
+            "face_detected": True,
+            "gaze_direction": "Looking Center",
+            "eye_state": "Blinking",
+            "head_yaw": 0.5,
+            "head_pitch": 0.0,
+            "head_roll": 0.0,
+            "predicted_state": STATE_SCREEN_ORIENTED,
+        },
+        {
+            "timestamp": "2026-12-13T10:00:03.000+00:00",
+            "face_detected": True,
+            "gaze_direction": "Looking Right",
+            "eye_state": "Open",
+            "head_yaw": 26.0,
+            "head_pitch": 0.0,
+            "head_roll": 0.0,
+            "predicted_state": STATE_LOOKING_AWAY,
+        },
+    ]
+    blink_count, blink_series = derive_blink_stats_from_records(records)
+    assert blink_count == 1
+    assert len(blink_series) == 4
+    assert blink_series[-1]["blink_rate_per_min"] > 0.0
+
+    df = records_to_dataframe(records)
+    metrics = compute_session_metrics(records, blink_count=blink_count)
+    chart_path = save_report_charts(df, metrics, tmp_path / "full_5_graphs.png", blink_series=blink_series)
+    assert chart_path is not None and chart_path.exists()
+    assert chart_path.stat().st_size > 10000
