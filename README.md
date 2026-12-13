@@ -20,54 +20,79 @@
 
 ---
 
-## Quick Start (macOS / Linux / Windows)
+## Quick Start with `uv` (Windows / macOS / Linux)
 
-Cross-platform setup and launch scripts are included at the project root:
+This project is pinned to **Python 3.12** via [`.python-version`](.python-version), [`pyproject.toml`](pyproject.toml), and [`uv.lock`](uv.lock). The setup scripts automatically install `uv` (if missing), install Python 3.12 via `uv`, sync `.venv` from `uv.lock`, and verify MediaPipe + OpenCV + Streamlit + PyArrow.
 
 ### macOS & Linux (Bash)
 ```bash
 chmod +x setup.sh run.sh
-./setup.sh --test   # Create .venv, install dependencies, verify model & run tests
+./setup.sh --test   # Install/sync uv + Python 3.12 + .venv, verify model & run tests
 ./run.sh            # Launch Streamlit dashboard (http://localhost:8501)
 ```
 
-### Windows (Batch / CMD)
+### Windows (PowerShell — Recommended)
+```powershell
+.\setup.ps1 -Test   # Install/sync uv + Python 3.12 + .venv, verify model & run tests
+.\run.ps1           # Launch Streamlit dashboard (http://localhost:8501)
+```
+
+### Windows (CMD / Batch)
 ```bat
-setup.bat --test    :: Create .venv, install dependencies, verify model & run tests
+setup.bat --test    :: Install/sync uv + Python 3.12 + .venv, verify model & run tests
 run.bat             :: Launch Streamlit dashboard (http://localhost:8501)
 ```
 
-> **Optional flags:** Both `run.sh` and `run.bat` accept `--test`, `--port 8501`, and `--headless`.
+> **Optional flags:** `run.sh` and `run.bat` accept `--test`, `--port 8501`, `--headless`, and `--sync`. `run.ps1` accepts `-Test`, `-Port 8501`, `-Headless`, and `-Sync`.
 
 ---
 
-## Manual Setup & Installation (macOS / Linux / Windows)
+## Manual `uv` Setup (All Platforms)
 
+### 1. Install `uv`
+- **macOS / Linux:**
+  ```bash
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+- **Windows (PowerShell):**
+  ```powershell
+  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+  ```
+
+### 2. Sync Environment & Run
 ```bash
 cd student-attention-monitor
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+uv python install 3.12
+uv sync --locked
+uv run streamlit run app.py
 ```
 
-> **Note:** On Apple Silicon Macs, Python 3.11 or 3.12 is recommended for `mediapipe` compatibility. If `models/saved_model/face_landmarker.task` is absent, it is downloaded automatically on first run (already included in this workspace).
-
-## Run the Dashboard
-
+Or using the project script entrypoint:
 ```bash
-source .venv/bin/activate
-streamlit run app.py
+uv run student-attention-monitor
 ```
 
-If macOS denies webcam access inside an IDE terminal, grant Camera permission to your terminal app under **System Settings → Privacy & Security → Camera**, or select **Simulated Demo Feed** in the dashboard to test all analytics, charts, SQLite logging, and PDF/CSV exports immediately.
+> **Linux System Note:** If OpenCV/MediaPipe reports missing shared libraries (e.g., `libGL.so.1` or `libglib-2.0.so.0`) on minimal Linux/WSL distros, install `libgl1 libglib2.0-0 libsm6 libxext6 libxrender1`.
+> **macOS Camera Note:** If macOS denies webcam access inside an IDE terminal, grant Camera permission under **System Settings → Privacy & Security → Camera**, or select **Simulated Demo Feed** / **Browser Camera Snapshot** in the dashboard.
 
 ## Run Unit Tests
 
 ```bash
-source .venv/bin/activate
-pytest -v
+uv run pytest -v
 ```
+
+<details>
+<summary>Fallback: Standard venv + pip (without uv)</summary>
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+</details>
 
 ## Academic Documentation (Minor & Major Project)
 
