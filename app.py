@@ -686,6 +686,29 @@ def _run_live_monitoring_section(db: DatabaseManager, dark_mode: bool) -> None:
         _render_stopped_monitoring_view()
 
 
+def _render_sessions_table(df_sess: pd.DataFrame) -> None:
+    """Render the sessions summary table, falling back to Markdown if pyarrow fails."""
+    try:
+        import pyarrow as _pa  # noqa: F401
+    except Exception:
+        cols = list(df_sess.columns)
+        header = "| " + " | ".join(str(c) for c in cols) + " |"
+        sep = "| " + " | ".join("---" for _ in cols) + " |"
+        rows = [
+            "| " + " | ".join(str(row[c]).replace("|", "\\|") for c in cols) + " |"
+            for _, row in df_sess.iterrows()
+        ]
+        st.markdown("\n".join([header, sep, *rows]))
+        return
+
+    st.dataframe(
+        df_sess,
+        width="stretch",
+        hide_index=True,
+        alt="Recorded monitoring sessions summary table",
+    )
+
+
 def _render_session_history(db: DatabaseManager, dark_mode: bool) -> None:
     st.subheader("Session History (SQLite)")
     sessions = db.list_sessions()
@@ -694,12 +717,7 @@ def _render_session_history(db: DatabaseManager, dark_mode: bool) -> None:
         return
 
     df_sess = pd.DataFrame(sessions)
-    st.dataframe(
-        df_sess,
-        width="stretch",
-        hide_index=True,
-        alt="Recorded monitoring sessions summary table",
-    )
+    _render_sessions_table(df_sess)
 
     session_ids = [s["id"] for s in sessions]
     selected_id = st.selectbox("Inspect Session ID", session_ids, key="history_session_select")

@@ -1,9 +1,11 @@
 """Tests for real-time session graphs and non-blocking live dashboard flow."""
 
+import base64
 import json
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 from streamlit.testing.v1 import AppTest
@@ -168,7 +170,12 @@ def test_session_history_and_analytics_render_full_graph_report(tmp_path: Path):
         assert len(charts) == 5
         blink_spec = json.loads(charts[1].proto.spec)
         assert len(blink_spec["data"]) == 1
-        assert len(blink_spec["data"][0]["x"]) == 3
+        x_val = blink_spec["data"][0]["x"]
+        if isinstance(x_val, dict) and "bdata" in x_val:
+            x_arr = np.frombuffer(base64.b64decode(x_val["bdata"]), dtype=x_val["dtype"])
+            assert len(x_arr) == 3
+        else:
+            assert len(x_val) == 3
 
         # Session History page should render all 5 graphs and generate full PDF report
         at.radio[0].set_value("Session History").run()
@@ -177,7 +184,12 @@ def test_session_history_and_analytics_render_full_graph_report(tmp_path: Path):
         assert len(history_charts) == 5
         history_blink_spec = json.loads(history_charts[1].proto.spec)
         assert len(history_blink_spec["data"]) == 1
-        assert len(history_blink_spec["data"][0]["x"]) == 3
+        hx_val = history_blink_spec["data"][0]["x"]
+        if isinstance(hx_val, dict) and "bdata" in hx_val:
+            hx_arr = np.frombuffer(base64.b64decode(hx_val["bdata"]), dtype=hx_val["dtype"])
+            assert len(hx_arr) == 3
+        else:
+            assert len(hx_val) == 3
 
         at.button(key=f"history_gen_pdf_{sid}").click().run()
         assert not at.exception
