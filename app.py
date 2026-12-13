@@ -22,7 +22,11 @@ from analytics.graph import (
     plot_looking_away_breakdown,
     plot_session_timeline,
 )
-from analytics.metrics import compute_session_metrics, records_to_dataframe
+from analytics.metrics import (
+    compute_session_metrics,
+    derive_blink_series_from_records,
+    records_to_dataframe,
+)
 from config.settings import (
     CAMERA_INDEX,
     DATASETS_DIR,
@@ -60,6 +64,7 @@ def _init_state() -> None:
         "monitoring": False,
         "dark_mode": False,
         "active_session_id": None,
+        "last_session_id": None,
         "session_start_mono": None,
         "live_records": [],
         "blink_series": [],
@@ -80,6 +85,8 @@ def _init_state() -> None:
         "demo_scenario": "Auto Cycle",
         "last_exported_pdf": None,
         "last_exported_csv": None,
+        "history_exported_pdf": {},
+        "history_exported_csv": {},
         "selected_user_id": 1,
         "_last_db_log": 0.0,
         "_live_step": 0,
@@ -142,6 +149,7 @@ def _finalize_active_session(db: DatabaseManager) -> None:
         start_mono = st.session_state.session_start_mono
         duration = (time.monotonic() - start_mono) if start_mono else 0.0
         db.end_session(sid, duration=round(duration, 2))
+        st.session_state.last_session_id = sid
     st.session_state.monitoring = False
     st.session_state.active_session_id = None
 
@@ -150,6 +158,7 @@ def _start_new_session(db: DatabaseManager, user_id: int) -> None:
     _release_webcam()
     sid = db.create_session(user_id=user_id)
     st.session_state.active_session_id = sid
+    st.session_state.last_session_id = sid
     st.session_state.session_start_mono = time.monotonic()
     st.session_state.live_records = []
     st.session_state.blink_series = []
@@ -230,36 +239,76 @@ def _live_graphs_fragment(dark_mode: bool) -> None:
     )
 
 
-def _render_export_controls(db: DatabaseManager) -> None:
-    sid = st.session_state.active_session_id
-    records = st.session_state.live_records
-    if not records:
+def _resolve_session_blink_data(
+    records: List[Dict[str, Any]],
+    prefer_live: bool = False,
+) -> tuple[List[Dict[str, Any]], int]:
+    """Return blink_series list and blink_count for live or stored session records."""
+    if prefer_live and st.session_state.blink_series:
+        return st.session_state.blink_series, int(st.session_state.blink_count)
+    blink_df, inferred_count = derive_blink_series_from_records(records)
+    return blink_df.to_dict("records"), inferred_count
+
+
+def _render_export_controls(
+    db: DatabaseManager,
+    selected_sid: int | None = None,
+    selected_records: List[Dict[str, Any]] | None = None,
+    prefer_live: bool = True,
+    key_prefix: str = "export",
+) -> None:
+    if selected_records is not None:
+        sid = selected_sid
+        records = selected_records
+        using_live = prefer_live
+    elif st.session_state.live_records:
+        sid = st.session_state.active_session_id or st.session_state.last_session_id
+        records = st.session_state.live_records
+        using_live = True
+    else:
+        sid = None
+        records = []
+        using_live = False
         all_sessions = db.list_sessions()
         if all_sessions:
             sid = all_sessions[0]["id"]
             records = db.get_session_records(sid)
 
+    blink_series, blink_count = _resolve_session_blink_data(records, prefer_live=using_live)
+
     c1, c2 = st.columns(2)
     with c1:
-        if st.button("Export CSV Report", width='stretch', disabled=not bool(records)):
+        if st.button(
+            "Export CSV Report",
+            width="stretch",
+            disabled=not bool(records),
+            key=f"{key_prefix}_csv_btn",
+        ):
             path = export_session_csv(sid or 0, records, db=db if sid else None)
             st.session_state.last_exported_csv = str(path)
             st.success(f"CSV exported: `{path.name}`")
     with c2:
-        if st.button("Export PDF Report", width='stretch', disabled=not bool(records)):
-            session_info = (
-                db.get_session(sid)
-                if sid
-                else {"id": 0, "user_name": "Demo Student", "user_email": "student@bca-project.local", "start_time": utc_now_iso()}
-            )
+        if st.button(
+            "Export PDF Report",
+            width="stretch",
+            disabled=not bool(records),
+            key=f"{key_prefix}_pdf_btn",
+        ):
+            session_info = (db.get_session(sid) if sid else None) or {
+                "id": 0,
+                "user_name": "Demo Student",
+                "user_email": "student@bca-project.local",
+                "start_time": utc_now_iso(),
+            }
             path = export_session_pdf(
                 session_info=session_info,
                 records=records,
-                blink_count=st.session_state.blink_count,
+                blink_count=blink_count,
+                blink_series=blink_series,
                 db=db if sid else None,
             )
             st.session_state.last_exported_pdf = str(path)
-            st.success(f"PDF exported: `{path.name}`")
+            st.success(f"PDF exported: `{path.name}` (includes full 5-graph report)")
 
     if st.session_state.last_exported_pdf and Path(st.session_state.last_exported_pdf).exists():
         pdf_bytes = Path(st.session_state.last_exported_pdf).read_bytes()
@@ -268,7 +317,8 @@ def _render_export_controls(db: DatabaseManager) -> None:
             data=pdf_bytes,
             file_name=Path(st.session_state.last_exported_pdf).name,
             mime="application/pdf",
-            width='stretch',
+            width="stretch",
+            key=f"{key_prefix}_download_pdf_btn",
         )
     if st.session_state.last_exported_csv and Path(st.session_state.last_exported_csv).exists():
         csv_bytes = Path(st.session_state.last_exported_csv).read_bytes()
@@ -277,7 +327,8 @@ def _render_export_controls(db: DatabaseManager) -> None:
             data=csv_bytes,
             file_name=Path(st.session_state.last_exported_csv).name,
             mime="text/csv",
-            width='stretch',
+            width="stretch",
+            key=f"{key_prefix}_download_csv_btn",
         )
 
 
@@ -651,7 +702,7 @@ def _render_session_history(db: DatabaseManager, dark_mode: bool) -> None:
     )
 
     session_ids = [s["id"] for s in sessions]
-    selected_id = st.selectbox("Inspect Session ID", session_ids)
+    selected_id = st.selectbox("Inspect Session ID", session_ids, key="history_session_select")
     records = db.get_session_records(selected_id)
     session_info = db.get_session(selected_id)
 
@@ -659,7 +710,8 @@ def _render_session_history(db: DatabaseManager, dark_mode: bool) -> None:
         st.warning("This session has no telemetry records.")
         return
 
-    metrics = compute_session_metrics(records)
+    blink_series, blink_count = _resolve_session_blink_data(records, prefer_live=False)
+    metrics = compute_session_metrics(records, blink_count=blink_count)
     render_top_metric_cards(
         session_duration_sec=metrics.total_session_sec,
         face_status=f"{metrics.face_detection_pct:.0f}% Detected",
@@ -670,29 +722,55 @@ def _render_session_history(db: DatabaseManager, dark_mode: bool) -> None:
 
     c1, c2 = st.columns(2)
     with c1:
-        if st.button("Generate PDF for Selected Session", width='stretch'):
-            pdf_path = export_session_pdf(session_info, records, db=db)
-            st.success(f"Generated `{pdf_path.name}`")
+        if st.button(
+            "Generate PDF for Selected Session",
+            width="stretch",
+            key=f"history_gen_pdf_{selected_id}",
+        ):
+            pdf_path = export_session_pdf(
+                session_info or {"id": selected_id},
+                records,
+                blink_count=blink_count,
+                blink_series=blink_series,
+                db=db,
+            )
+            st.session_state.history_exported_pdf[selected_id] = str(pdf_path)
+            st.success(f"Generated `{pdf_path.name}` (with full 5-graph report)")
+
+        saved_pdf = st.session_state.history_exported_pdf.get(selected_id)
+        if saved_pdf and Path(saved_pdf).exists():
             st.download_button(
                 "Download Session PDF",
-                data=pdf_path.read_bytes(),
-                file_name=pdf_path.name,
+                data=Path(saved_pdf).read_bytes(),
+                file_name=Path(saved_pdf).name,
                 mime="application/pdf",
-                width='stretch',
+                width="stretch",
+                key=f"history_dl_pdf_{selected_id}",
             )
     with c2:
-        if st.button("Generate CSV for Selected Session", width='stretch'):
+        if st.button(
+            "Generate CSV for Selected Session",
+            width="stretch",
+            key=f"history_gen_csv_{selected_id}",
+        ):
             csv_path = export_session_csv(selected_id, records, db=db)
+            st.session_state.history_exported_csv[selected_id] = str(csv_path)
             st.success(f"Generated `{csv_path.name}`")
+
+        saved_csv = st.session_state.history_exported_csv.get(selected_id)
+        if saved_csv and Path(saved_csv).exists():
             st.download_button(
                 "Download Session CSV",
-                data=csv_path.read_bytes(),
-                file_name=csv_path.name,
+                data=Path(saved_csv).read_bytes(),
+                file_name=Path(saved_csv).name,
                 mime="text/csv",
-                width='stretch',
+                width="stretch",
+                key=f"history_dl_csv_{selected_id}",
             )
 
-    _render_graphs_grid(records, [], 0, dark_mode=dark_mode)
+    st.divider()
+    st.subheader(f"Full Session Graph Report (Session #{selected_id})")
+    _render_graphs_grid(records, blink_series, blink_count, dark_mode=dark_mode)
 
 
 def _render_model_information() -> None:
@@ -839,22 +917,62 @@ def main() -> None:
         _run_live_monitoring_section(db, dark_mode=dark_mode)
 
     elif page == "Analytics":
-        st.subheader("Session Analytics")
-        records = st.session_state.live_records
-        if not records:
-            sessions = db.list_sessions()
-            if sessions:
-                records = db.get_session_records(sessions[0]["id"])
+        st.subheader("Session Analytics & Full Graph Report")
+        sessions = db.list_sessions()
+        records: List[Dict[str, Any]] = []
+        selected_sid: int | None = None
+        prefer_live = False
+
+        if st.session_state.live_records:
+            live_sid = st.session_state.active_session_id or st.session_state.last_session_id
+            options: Dict[str, int | None] = {"Current Session (Live / In-Memory)": live_sid}
+            for s in sessions:
+                label = f"Session #{s['id']} — {s['user_name']} ({s['start_time'][:19]})"
+                options[label] = s["id"]
+            choice = st.selectbox("Select Session", list(options.keys()), key="analytics_session_select")
+            if choice == "Current Session (Live / In-Memory)":
+                records = st.session_state.live_records
+                selected_sid = live_sid
+                prefer_live = True
+            else:
+                selected_sid = options[choice]
+                if selected_sid is not None:
+                    records = db.get_session_records(selected_sid)
+        elif sessions:
+            options_db = {
+                f"Session #{s['id']} — {s['user_name']} ({s['start_time'][:19]})": s["id"]
+                for s in sessions
+            }
+            choice = st.selectbox("Select Session", list(options_db.keys()), key="analytics_session_select")
+            selected_sid = options_db[choice]
+            records = db.get_session_records(selected_sid)
+
         if not records:
             st.info("No telemetry records available yet. Run a Live Monitoring or Demo session first.")
         else:
+            blink_series, blink_count = _resolve_session_blink_data(records, prefer_live=prefer_live)
+            metrics = compute_session_metrics(records, blink_count=blink_count)
+            render_top_metric_cards(
+                session_duration_sec=metrics.total_session_sec,
+                face_status=f"{metrics.face_detection_pct:.0f}% Detected",
+                visual_attention_pct=metrics.visual_attention_pct,
+                blink_count=metrics.blink_count,
+                blink_rate_per_min=metrics.blink_rate_per_min,
+            )
             _render_graphs_grid(
                 records,
-                st.session_state.blink_series,
-                st.session_state.blink_count,
+                blink_series,
+                blink_count,
                 dark_mode=dark_mode,
             )
-            _render_export_controls(db)
+            st.divider()
+            _render_export_controls(
+                db,
+                selected_sid=selected_sid,
+                selected_records=records,
+                prefer_live=prefer_live,
+                key_prefix="analytics_export",
+            )
 
     elif page == "Session History":
         _render_session_history(db, dark_mode=dark_mode)

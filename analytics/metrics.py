@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -66,19 +67,67 @@ def _classify_head_bucket(yaw: float, pitch: float, roll: float) -> str:
     return "Forward"
 
 
+def derive_blink_series_from_records(
+    records: List[Dict[str, Any]],
+    window_sec: float = 60.0,
+) -> Tuple[pd.DataFrame, int]:
+    """
+    Reconstruct blink count and trailing blink-rate time series from ordered records.
+
+    Counts transitions into eye_state == 'Blinking' and computes the rolling count
+    over the trailing window_sec interval to align with EyeDetector.blink_rate_per_min.
+    """
+    if not records:
+        return pd.DataFrame(columns=["elapsed_sec", "blink_rate_per_min"]), 0
+
+    parsed = [_parse_iso_ts(r.get("timestamp")) for r in records]
+    t0 = next((t for t in parsed if t is not None), 0.0)
+
+    blink_times: deque[float] = deque()
+    series_rows: List[Dict[str, float]] = []
+    total_blinks = 0
+    prev_eye_state: Optional[str] = None
+
+    for i, (rec, ts) in enumerate(zip(records, parsed)):
+        elapsed = round((ts - t0) if ts is not None else i * 0.2, 2)
+        eye_state = str(rec.get("eye_state", "Unknown"))
+        if eye_state == "Blinking" and prev_eye_state != "Blinking":
+            total_blinks += 1
+            blink_times.append(elapsed)
+        prev_eye_state = eye_state
+
+        while blink_times and (elapsed - blink_times[0]) > window_sec:
+            blink_times.popleft()
+
+        series_rows.append(
+            {
+                "elapsed_sec": elapsed,
+                "blink_rate_per_min": float(len(blink_times)),
+            }
+        )
+
+    return pd.DataFrame(series_rows), total_blinks
+
+
 def compute_session_metrics(
     records: List[Dict[str, Any]],
-    blink_count: int = 0,
+    blink_count: Optional[int] = None,
     max_step_sec: float = 2.0,
 ) -> SessionMetrics:
     """
     Compute time-weighted session statistics from ordered telemetry records.
 
     Missing or camera-unavailable intervals are tracked separately and excluded
-    from the visual attention denominator.
+    from the visual attention denominator. When blink_count is None, blink events
+    are inferred from transitions into eye_state == 'Blinking'.
     """
+    resolved_blinks = (
+        derive_blink_series_from_records(records)[1]
+        if blink_count is None
+        else int(blink_count)
+    )
     if not records:
-        return SessionMetrics(blink_count=blink_count)
+        return SessionMetrics(blink_count=resolved_blinks)
 
     timestamps = [_parse_iso_ts(r.get("timestamp")) for r in records]
     deltas: List[float] = []
@@ -91,7 +140,7 @@ def compute_session_metrics(
             dt = 0.2
         deltas.append(dt)
 
-    metrics = SessionMetrics(blink_count=blink_count, record_count=len(records))
+    metrics = SessionMetrics(blink_count=resolved_blinks, record_count=len(records))
     head_buckets: Dict[str, float] = {
         "Forward": 0.0,
         "Left": 0.0,
@@ -149,7 +198,7 @@ def compute_session_metrics(
         )
         minutes = metrics.valid_observation_sec / 60.0
         if minutes > 0:
-            metrics.blink_rate_per_min = round(blink_count / minutes, 2)
+            metrics.blink_rate_per_min = round(resolved_blinks / minutes, 2)
 
     metrics.total_session_sec = round(metrics.total_session_sec, 2)
     metrics.valid_observation_sec = round(metrics.valid_observation_sec, 2)

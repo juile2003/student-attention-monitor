@@ -3,7 +3,12 @@
 from pathlib import Path
 
 from analytics.attention import AttentionClassifier
-from analytics.metrics import compute_session_metrics
+from analytics.graph import save_report_charts
+from analytics.metrics import (
+    compute_session_metrics,
+    derive_blink_series_from_records,
+    records_to_dataframe,
+)
 from config.settings import (
     STATE_CAMERA_UNAVAILABLE,
     STATE_EYES_CLOSED,
@@ -151,3 +156,60 @@ def test_sqlite_and_report_export(tmp_path: Path):
     assert pdf_path.exists()
     assert pdf_path.stat().st_size > 1000
     assert len(db.list_reports(sid)) == 2
+
+
+def test_full_graph_report_and_blink_reconstruction(tmp_path: Path):
+    records = [
+        {
+            "timestamp": "2026-12-12T10:00:00.000+00:00",
+            "face_detected": True,
+            "gaze_direction": "Looking Center",
+            "eye_state": "Open",
+            "head_yaw": 1.0,
+            "head_pitch": 0.5,
+            "head_roll": 0.0,
+            "predicted_state": STATE_SCREEN_ORIENTED,
+        },
+        {
+            "timestamp": "2026-12-12T10:00:01.000+00:00",
+            "face_detected": True,
+            "gaze_direction": "Looking Center",
+            "eye_state": "Blinking",
+            "head_yaw": 2.0,
+            "head_pitch": 0.0,
+            "head_roll": 0.0,
+            "predicted_state": STATE_SCREEN_ORIENTED,
+        },
+        {
+            "timestamp": "2026-12-12T10:00:02.000+00:00",
+            "face_detected": True,
+            "gaze_direction": "Looking Left",
+            "eye_state": "Open",
+            "head_yaw": -25.0,
+            "head_pitch": 0.0,
+            "head_roll": 0.0,
+            "predicted_state": STATE_LOOKING_AWAY,
+        },
+    ]
+    blink_df, total_blinks = derive_blink_series_from_records(records)
+    assert total_blinks == 1
+    assert len(blink_df) == 3
+    assert blink_df["blink_rate_per_min"].iloc[-1] == 1.0
+
+    metrics = compute_session_metrics(records)
+    assert metrics.blink_count == 1
+    assert metrics.blink_rate_per_min > 0.0
+
+    chart_path = tmp_path / "full_5_graph_report.png"
+    out = save_report_charts(records_to_dataframe(records), metrics, chart_path, blink_series=blink_df)
+    assert out is not None and out.exists() and out.stat().st_size > 10000
+
+    pdf_path = export_session_pdf(
+        {"id": 7, "user_name": "Test Student", "user_email": "test@example.com", "start_time": "2026-12-12T10:00:00.000+00:00"},
+        records,
+        output_dir=tmp_path / "reports",
+    )
+    assert pdf_path.exists()
+    pdf_bytes = pdf_path.read_bytes()
+    page_count = pdf_bytes.count(b"/Type /Page") - pdf_bytes.count(b"/Type /Pages")
+    assert page_count == 2

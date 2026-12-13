@@ -6,11 +6,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import pandas as pd
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
 from analytics.graph import save_report_charts
-from analytics.metrics import SessionMetrics, compute_session_metrics, records_to_dataframe
+from analytics.metrics import (
+    SessionMetrics,
+    compute_session_metrics,
+    derive_blink_series_from_records,
+    records_to_dataframe,
+)
 from config.settings import REPORTS_DIR
 from database.db import DatabaseManager
 from models.model import ModelStatus, load_model_status
@@ -19,11 +25,11 @@ from models.model import ModelStatus, load_model_status
 def export_session_csv(
     session_id: int,
     records: List[Dict[str, Any]],
-    output_dir: Path = REPORTS_DIR,
+    output_dir: Optional[Path] = None,
     db: Optional[DatabaseManager] = None,
 ) -> Path:
     """Export session telemetry records to a CSV file and optionally log to SQLite."""
-    output_dir = Path(output_dir)
+    output_dir = Path(output_dir or REPORTS_DIR)
     output_dir.mkdir(parents=True, exist_ok=True)
     ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     csv_path = output_dir / f"session_{session_id}_{ts_tag}.csv"
@@ -68,22 +74,27 @@ class _ReportPDF(FPDF):
 def export_session_pdf(
     session_info: Dict[str, Any],
     records: List[Dict[str, Any]],
-    blink_count: int = 0,
-    output_dir: Path = REPORTS_DIR,
+    blink_count: Optional[int] = None,
+    blink_series: Optional[List[Dict[str, Any]]] = None,
+    output_dir: Optional[Path] = None,
     db: Optional[DatabaseManager] = None,
     model_status: Optional[ModelStatus] = None,
 ) -> Path:
-    """Generate a structured PDF session report with metrics, charts, and model status."""
-    output_dir = Path(output_dir)
+    """Generate a structured PDF session report with metrics, full 5-graph report, and model status."""
+    output_dir = Path(output_dir or REPORTS_DIR)
     output_dir.mkdir(parents=True, exist_ok=True)
     session_id = int(session_info.get("id", 0))
     ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     pdf_path = output_dir / f"session_{session_id}_{ts_tag}.pdf"
 
-    metrics: SessionMetrics = compute_session_metrics(records, blink_count=blink_count)
+    derived_blink_df, inferred_blinks = derive_blink_series_from_records(records)
+    effective_blink_count = inferred_blinks if blink_count is None else int(blink_count)
+    effective_blink_df = pd.DataFrame(blink_series) if blink_series else derived_blink_df
+
+    metrics: SessionMetrics = compute_session_metrics(records, blink_count=effective_blink_count)
     df = records_to_dataframe(records)
     chart_path = output_dir / f"_tmp_chart_{session_id}_{ts_tag}.png"
-    rendered_chart = save_report_charts(df, metrics, chart_path)
+    rendered_chart = save_report_charts(df, metrics, chart_path, blink_series=effective_blink_df)
     status = model_status or load_model_status()
 
     pdf = _ReportPDF()
@@ -135,22 +146,9 @@ def export_session_pdf(
     pdf.multi_cell(0, 6, f"Head Position Distribution: {head_str or 'No data'}")
     pdf.ln(3)
 
-    # Section 3: Charts
-    if rendered_chart is not None and rendered_chart.exists():
-        pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(
-            0,
-            7,
-            "3. Visual Attention Trend & State Breakdown",
-            new_x=XPos.LMARGIN,
-            new_y=YPos.NEXT,
-        )
-        pdf.image(str(rendered_chart), w=185)
-        pdf.ln(4)
-
-    # Section 4: Model Information (Honest reporting)
+    # Section 3: Model Information (Honest reporting)
     pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 7, "4. Classification Model Status", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 7, "3. Classification Model Status", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_font("Helvetica", "", 10)
     pdf.cell(0, 6, f"Active Classifier Mode: {status.mode}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     if status.trained:
@@ -164,6 +162,20 @@ def export_session_pdf(
         )
     else:
         pdf.multi_cell(0, 6, f"Note: {status.notes}")
+
+    # Section 4: Full Graph Report on its own dedicated page for readability
+    if rendered_chart is not None and rendered_chart.exists():
+        pdf.add_page()
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.cell(
+            0,
+            7,
+            "4. Full Session Graph Report (All 5 Visualizations)",
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
+        )
+        pdf.ln(2)
+        pdf.image(str(rendered_chart), w=185)
 
     pdf.output(str(pdf_path))
 

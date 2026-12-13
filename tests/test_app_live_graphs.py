@@ -57,7 +57,10 @@ def test_dashboard_live_monitoring_renders_realtime_graphs(tmp_path: Path):
     test_db = DatabaseManager(db_path=tmp_path / "app_test.db")
 
     app_path = Path(__file__).resolve().parent.parent / "app.py"
-    with patch("database.db.DatabaseManager", return_value=test_db):
+    with (
+        patch("database.db.DatabaseManager", return_value=test_db),
+        patch("reports.report_generator.REPORTS_DIR", tmp_path / "exports"),
+    ):
         at = AppTest.from_file(app_path, default_timeout=15).run()
         assert not at.exception
         assert at.session_state["dark_mode"] is False
@@ -98,5 +101,88 @@ def test_dashboard_live_monitoring_renders_realtime_graphs(tmp_path: Path):
         assert not at.exception
         assert at.session_state["monitoring"] is False
         assert len(at.get("plotly_chart")) == 5
+        assert at.session_state["last_session_id"] is not None
+
+        # Exporting PDF right after stopping should link to the real session ID (not session 0)
+        at.button(key="export_pdf_btn").click().run()
+        assert not at.exception
+        exported_pdf = Path(at.session_state["last_exported_pdf"])
+        assert exported_pdf.exists()
+        assert f"session_{at.session_state['last_session_id']}_" in exported_pdf.name
+
+    st.cache_resource.clear()
+
+
+def test_session_history_and_analytics_render_full_graph_report(tmp_path: Path):
+    st.cache_resource.clear()
+    test_db = DatabaseManager(db_path=tmp_path / "history_test.db")
+    uid = test_db.get_or_create_user("History Student", "hist@example.com")
+    sid = test_db.create_session(uid, start_time="2026-12-12T10:00:00.000+00:00")
+    test_db.log_attention_record(
+        session_id=sid,
+        face_detected=True,
+        gaze_direction="Looking Center",
+        eye_state="Open",
+        head_yaw=1.0,
+        head_pitch=0.0,
+        head_roll=0.0,
+        predicted_state=STATE_SCREEN_ORIENTED,
+        timestamp="2026-12-12T10:00:00.000+00:00",
+    )
+    test_db.log_attention_record(
+        session_id=sid,
+        face_detected=True,
+        gaze_direction="Looking Center",
+        eye_state="Blinking",
+        head_yaw=1.5,
+        head_pitch=0.0,
+        head_roll=0.0,
+        predicted_state=STATE_SCREEN_ORIENTED,
+        timestamp="2026-12-12T10:00:01.000+00:00",
+    )
+    test_db.log_attention_record(
+        session_id=sid,
+        face_detected=True,
+        gaze_direction="Looking Left",
+        eye_state="Open",
+        head_yaw=-25.0,
+        head_pitch=0.0,
+        head_roll=0.0,
+        predicted_state=STATE_LOOKING_AWAY,
+        timestamp="2026-12-12T10:00:02.000+00:00",
+    )
+    test_db.end_session(sid, duration=2.0)
+
+    app_path = Path(__file__).resolve().parent.parent / "app.py"
+    with (
+        patch("database.db.DatabaseManager", return_value=test_db),
+        patch("reports.report_generator.REPORTS_DIR", tmp_path / "exports"),
+    ):
+        at = AppTest.from_file(app_path, default_timeout=15).run()
+        assert not at.exception
+
+        # Analytics page should render all 5 graphs with blink data from DB
+        at.radio[0].set_value("Analytics").run()
+        assert not at.exception
+        charts = at.get("plotly_chart")
+        assert len(charts) == 5
+        blink_spec = json.loads(charts[1].proto.spec)
+        assert len(blink_spec["data"]) == 1
+        assert len(blink_spec["data"][0]["x"]) == 3
+
+        # Session History page should render all 5 graphs and generate full PDF report
+        at.radio[0].set_value("Session History").run()
+        assert not at.exception
+        history_charts = at.get("plotly_chart")
+        assert len(history_charts) == 5
+        history_blink_spec = json.loads(history_charts[1].proto.spec)
+        assert len(history_blink_spec["data"]) == 1
+        assert len(history_blink_spec["data"][0]["x"]) == 3
+
+        at.button(key=f"history_gen_pdf_{sid}").click().run()
+        assert not at.exception
+        pdf_path = Path(at.session_state["history_exported_pdf"][sid])
+        assert pdf_path.exists()
+        assert pdf_path.read_bytes().count(b"/Type /Page") - pdf_path.read_bytes().count(b"/Type /Pages") == 2
 
     st.cache_resource.clear()
